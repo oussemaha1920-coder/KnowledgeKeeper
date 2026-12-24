@@ -6,7 +6,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from analyzer import prepare
+from analyzer import load_matches, prepare
 from reader import FOLDER, read_file
 
 DATABASE = Path(__file__).parent / "knowledge.db"
@@ -21,8 +21,8 @@ DROP TABLE IF EXISTS relationships;
 CREATE TABLE sections (document TEXT, location TEXT, text TEXT);
 CREATE TABLE facts (
     id INTEGER PRIMARY KEY,
-    topic TEXT, statement TEXT,
-    valid_from TEXT, valid_until TEXT,
+    topic TEXT, aspect TEXT, statement TEXT,
+    valid_from TEXT, valid_until TEXT, date_source TEXT,
     conditions TEXT,
     document TEXT, location TEXT, quote TEXT, quote_found INTEGER
 );
@@ -42,10 +42,12 @@ def store(db, name, sections, result):
     db.executemany("INSERT INTO sections VALUES (?, ?, ?)",
                    [(name, location, text) for location, text in sections])
     db.executemany(
-        """INSERT INTO facts (topic, statement, valid_from, valid_until, conditions,
+        """INSERT INTO facts (topic, aspect, statement, valid_from, valid_until,
+                              date_source, conditions,
                               document, location, quote, quote_found)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        [(f["topic"], f["statement"], f["valid_from"], f["valid_until"],
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [(f["topic"], f["aspect"], f["statement"], f["valid_from"], f["valid_until"],
+          f["date_source"],
           json.dumps({c["name"]: c["value"] for c in f["conditions"]}, ensure_ascii=False),
           name, f["location"], f["quote"], f["quote_found"]) for f in result["facts"]])
     db.executemany("INSERT INTO terms VALUES (?, ?, ?)",
@@ -58,6 +60,7 @@ def build():
     """Builds the database from zero, so deleted documents disappear from it too."""
     db = connect()
     db.executescript(TABLES)
+    documents = []
     for path in sorted(p for p in FOLDER.rglob("*") if p.is_file()):
         name = path.relative_to(FOLDER).as_posix()
         try:
@@ -65,10 +68,19 @@ def build():
             if not result_file.exists():
                 print(f"MISSING {name}: run analyzer.py first")
                 continue
-            store(db, name, read_file(path), json.loads(result_file.read_text(encoding="utf-8")))
-            print(f"STORED  {name}")
+            result = json.loads(result_file.read_text(encoding="utf-8"))
+            documents.append((name, read_file(path), result))
         except Exception as error:
             print(f"SKIPPED {name}: {error}")
+
+    # Use the same name for the same thing in all documents
+    matches = load_matches([result for _, _, result in documents])
+    for name, sections, result in documents:
+        for fact in result["facts"]:
+            old = (fact["topic"], fact["aspect"])
+            fact["topic"], fact["aspect"] = matches.get(old, old)
+        store(db, name, sections, result)
+        print(f"STORED  {name}")
     db.commit()
     db.close()
 
