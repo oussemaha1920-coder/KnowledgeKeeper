@@ -1,0 +1,6 @@
+.env
+.venv/
+documents/
+results/
+knowledge.db
+__pycache__/
