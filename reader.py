@@ -7,6 +7,7 @@ from email.parser import BytesParser
 from pathlib import Path
 
 from docx import Document
+from docx.table import Table
 from pptx import Presentation
 from pypdf import PdfReader
 
@@ -35,10 +36,13 @@ def read_powerpoint(path):
 
 
 def read_word(path):
-    document = Document(path)
-    texts = [paragraph.text for paragraph in document.paragraphs]
-    for table in document.tables:
-        texts += [" | ".join(cell.text for cell in row.cells) for row in table.rows]
+    texts = []
+    # Goes through text and tables in the same order as in the document
+    for item in Document(path).iter_inner_content():
+        if isinstance(item, Table):
+            texts += [" | ".join(cell.text for cell in row.cells) for row in item.rows]
+        else:
+            texts.append(item.text)
     return [("Document", "\n".join(texts))]
 
 

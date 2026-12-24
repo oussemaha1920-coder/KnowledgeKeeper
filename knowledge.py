@@ -6,7 +6,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from analyzer import load_matches, prepare
+from analyzer import prepare
 from reader import FOLDER, read_file
 
 DATABASE = Path(__file__).parent / "knowledge.db"
@@ -17,17 +17,19 @@ DROP TABLE IF EXISTS sections;
 DROP TABLE IF EXISTS facts;
 DROP TABLE IF EXISTS terms;
 DROP TABLE IF EXISTS relationships;
+DROP TABLE IF EXISTS questions;
 
 CREATE TABLE sections (document TEXT, location TEXT, text TEXT);
 CREATE TABLE facts (
     id INTEGER PRIMARY KEY,
-    topic TEXT, aspect TEXT, statement TEXT,
+    topic TEXT, aspect TEXT, statement TEXT, reason TEXT,
     valid_from TEXT, valid_until TEXT, date_source TEXT,
-    conditions TEXT,
+    conditions TEXT, decided INTEGER,
     document TEXT, location TEXT, quote TEXT, quote_found INTEGER
 );
 CREATE TABLE terms (term TEXT, explanation TEXT, document TEXT);
 CREATE TABLE relationships (source TEXT, relation TEXT, target TEXT, document TEXT);
+CREATE TABLE questions (question TEXT, document TEXT, location TEXT, quote TEXT);
 """
 
 
@@ -38,22 +40,25 @@ def connect():
 
 
 def store(db, name, sections, result):
-    """Writes the knowledge of one document into the four tables."""
+    """Writes the knowledge of one document into the tables."""
     db.executemany("INSERT INTO sections VALUES (?, ?, ?)",
                    [(name, location, text) for location, text in sections])
     db.executemany(
-        """INSERT INTO facts (topic, aspect, statement, valid_from, valid_until,
-                              date_source, conditions,
+        """INSERT INTO facts (topic, aspect, statement, reason, valid_from, valid_until,
+                              date_source, conditions, decided,
                               document, location, quote, quote_found)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        [(f["topic"], f["aspect"], f["statement"], f["valid_from"], f["valid_until"],
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [(f["topic"], f["aspect"], f["statement"], f["reason"], f["valid_from"], f["valid_until"],
           f["date_source"],
           json.dumps({c["name"]: c["value"] for c in f["conditions"]}, ensure_ascii=False),
+          f["decided"],
           name, f["location"], f["quote"], f["quote_found"]) for f in result["facts"]])
     db.executemany("INSERT INTO terms VALUES (?, ?, ?)",
                    [(t["term"], t["explanation"], name) for t in result["terms"]])
     db.executemany("INSERT INTO relationships VALUES (?, ?, ?, ?)",
                    [(r["source"], r["relation"], r["target"], name) for r in result["relationships"]])
+    db.executemany("INSERT INTO questions VALUES (?, ?, ?, ?)",
+                   [(q["question"], name, q["location"], q["quote"]) for q in result["open_questions"]])
 
 
 def build():
@@ -73,12 +78,7 @@ def build():
         except Exception as error:
             print(f"SKIPPED {name}: {error}")
 
-    # Use the same name for the same thing in all documents
-    matches = load_matches([result for _, _, result in documents])
     for name, sections, result in documents:
-        for fact in result["facts"]:
-            old = (fact["topic"], fact["aspect"])
-            fact["topic"], fact["aspect"] = matches.get(old, old)
         store(db, name, sections, result)
         print(f"STORED  {name}")
     db.commit()
@@ -88,7 +88,7 @@ def build():
 def show():
     db = connect()
     print()
-    for table in ("sections", "facts", "terms", "relationships"):
+    for table in ("sections", "facts", "terms", "relationships", "questions"):
         count = db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         print(f"{table}: {count}")
 

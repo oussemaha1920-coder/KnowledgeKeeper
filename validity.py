@@ -1,34 +1,60 @@
-# STEP 3 - Check time validity
+# STEP 3.2 - Check time validity
 # Finds out which facts are valid on a given day, and for whom.
 # This file never uses the AI. It only compares dates, so the result is always the same.
 
-import json
 from datetime import date, datetime, timedelta
 
-from knowledge import connect
+from linker import load_facts, load_links
 
 
-def load_facts():
+def load():
     """Loads all facts and calculates on which day each one ends."""
-    db = connect()
-    facts = [dict(row) for row in db.execute("SELECT * FROM facts ORDER BY valid_from, id")]
-    db.close()
-    for fact in facts:
-        fact["conditions"] = json.loads(fact["conditions"])
+    facts = load_facts()
+    links, groups = load_links(facts)
+    by_id = {f["id"]: f for f in facts}
 
     for fact in facts:
+        fact["conditions"] = {name: groups.get(value, value)
+                              for name, value in fact["conditions"].items()}
         fact["ends"] = fact["valid_until"]
-        if not fact["valid_from"]:
-            continue
-        # Newer versions: same topic, same aspect, same group, but a later start
-        later = [other["valid_from"] for other in facts
-                 if (other["topic"], other["aspect"], other["conditions"])
-                 == (fact["topic"], fact["aspect"], fact["conditions"])
-                 and other["valid_from"] > fact["valid_from"]]
-        if later:
-            # A fact ends one day before the next version starts
-            day_before = (date.fromisoformat(min(later)) - timedelta(days=1)).isoformat()
-            fact["ends"] = min(day_before, fact["ends"] or day_before)
+        fact["pauses"], fact["exception_to"], fact["contradicts"] = [], set(), set()
+        fact["only_confirms"], fact["outdated"] = False, []
+
+    for a, kind, b in links:
+        new, old = by_id[a], by_id[b]
+        if kind == "replaces" and new["valid_until"]:
+            # A temporary fact only pauses the old one
+            old["pauses"].append((new["valid_from"], new["valid_until"]))
+        elif kind == "replaces":
+            # A permanent fact ends the old one, one day before it starts
+            day_before = (date.fromisoformat(new["valid_from"]) - timedelta(days=1)).isoformat()
+            old["ends"] = min(day_before, old["ends"] or day_before)
+            if not old["valid_from"]:
+                # A document without a date still contains the old version
+                new["outdated"].append(old)
+        elif kind == "exception":
+            new["exception_to"].add(b)
+        elif kind == "confirms":
+            new["only_confirms"] = True
+        elif kind == "contradicts":
+            new["contradicts"].add(b)
+            old["contradicts"].add(a)
+
+    # If a rule gets a new version, the exceptions stay connected to it
+    changed = True
+    while changed:
+        changed = False
+        for a, kind, b in links:
+            if kind != "replaces":
+                continue
+            for fact in facts:
+                if b in fact["exception_to"] and a not in fact["exception_to"] and fact["id"] != a:
+                    fact["exception_to"].add(a)
+                    changed = True
+            missing = by_id[b]["exception_to"] - by_id[a]["exception_to"] - {a}
+            if missing:
+                by_id[a]["exception_to"] |= missing
+                changed = True
     return facts
 
 
@@ -40,26 +66,25 @@ def get_status(fact, day):
         return "no date"
     if fact["valid_from"] > day:
         return "future"
+    if any(start <= day <= end for start, end in fact["pauses"]):
+        return "paused"
     return "valid"
 
 
-def find_facts(facts, day, person):
-    """Returns the facts that apply on this day to this person.
+def find_facts(facts, day, groups):
+    """Returns the facts that apply on this day. groups is a list like ["trainees"].
 
-    person is for example {"Target group": "Auszubildende"}.
+    Without a group you see everything, also the special rules for groups.
     """
-    matching = [f for f in facts
-                if get_status(f, day) in ("valid", "no date")
-                and all(person.get(name) == value for name, value in f["conditions"].items())]
-    result = []
-    for fact in matching:
-        # A special rule for a group beats the general rule about the same thing
-        beaten = any((o["topic"], o["aspect"]) == (fact["topic"], fact["aspect"])
-                     and len(o["conditions"]) > len(fact["conditions"])
-                     and get_status(o, day) == "valid" for o in matching)
-        if not beaten:
-            result.append(fact)
-    return result
+    active = [f for f in facts if get_status(f, day) in ("valid", "no date")
+              and f["decided"] and not f["only_confirms"]]
+    if not groups:
+        return active
+    active = [f for f in active if all(value in groups for value in f["conditions"].values())]
+    # A special rule for my group beats the general rule
+    beaten = {number for f in active if f["conditions"] and get_status(f, day) == "valid"
+              for number in f["exception_to"]}
+    return [f for f in active if f["id"] not in beaten]
 
 
 def ask_day():
@@ -74,43 +99,48 @@ def ask_day():
             print("Please write it like this: 15.06.2023")
 
 
-def ask_person(facts):
-    """Shows the groups found in the documents and lets the user pick one."""
-    person = {}
-    for name in sorted({name for f in facts for name in f["conditions"]}):
-        values = sorted({f["conditions"][name] for f in facts if name in f["conditions"]})
-        print(f"\n{name}:")
-        print("  0 = none of these")
-        for number, value in enumerate(values, start=1):
-            print(f"  {number} = {value}")
-        choice = input("Your choice: ").strip()
-        if choice.isdigit() and 1 <= int(choice) <= len(values):
-            person[name] = values[int(choice) - 1]
-    return person
+def ask_groups(facts):
+    """Shows the groups found in the documents. The user can pick several."""
+    values = sorted({value for f in facts for value in f["conditions"].values()})
+    if not values:
+        return []
+    print("\nWho is asking?")
+    for number, value in enumerate(values, start=1):
+        print(f"  {number} = {value}")
+    choice = input("Your choice (e.g. 1 or 1,3 / Enter = show everything): ")
+    numbers = [int(n) for n in choice.replace(",", " ").split() if n.isdigit()]
+    return [values[n - 1] for n in numbers if 1 <= n <= len(values)]
 
 
 if __name__ == "__main__":
-    facts = load_facts()
-    today = date.today().isoformat()
-
-    print(f"ALL FACTS (today is {today})")
-    for f in sorted(facts, key=lambda f: (f["topic"], f["aspect"], f["valid_from"])):
-        group = ", ".join(f["conditions"].values()) or "everyone"
-        print(f"\n  [{get_status(f, today)}] {f['topic']} > {f['aspect']} ({group})")
-        print(f"    {f['statement']}")
-        print(f"    {f['valid_from'] or '?'} to {f['ends'] or 'open'}")
-
+    facts = load()
+    statements = {f["id"]: f["statement"] for f in facts}
     day = ask_day()
-    person = ask_person(facts)
-    print(f"\nWHAT APPLIES ON {day} FOR {', '.join(person.values()) or 'everyone'}:")
-    found = find_facts(facts, day, person)
+    groups = ask_groups(facts)
+
+    print(f"\nWHAT APPLIES ON {day} FOR: {', '.join(groups) or 'everyone and all groups'}")
+    topic = None
+    found = sorted(find_facts(facts, day, groups), key=lambda f: (f["topic"], f["aspect"]))
+    shown = {f["id"] for f in found}
     for f in found:
-        warning = ""
-        if not f["valid_from"]:
-            warning = "   (!) start date unknown, please check"
-        elif f["date_source"] == "document":
-            warning = "   (date taken from the document as a whole)"
-        print(f"  - {f['statement']}{warning}")
-        print(f"    Source: {f['document']}, {f['location']}")
+        if f["topic"] != topic:
+            topic = f["topic"]
+            print(f"\n{topic}")
+        group = f" [only: {', '.join(f['conditions'].values())}]" if f["conditions"] else ""
+        print(f"  - {f['statement']}{group}")
+        if f["reason"]:
+            print(f"    why: {f['reason']}")
+        note = " (date of the whole document)" if f["date_source"] == "document" else ""
+        print(f"    since {f['valid_from'] or 'UNKNOWN'}{note} | {f['document']}, {f['location']}")
+        for other in f["contradicts"] & shown:
+            print(f"    (!) CONTRADICTION, ask an expert: {statements[other]}")
+        for old in f["outdated"]:
+            print(f"    (!) Outdated, please update {old['document']}: {old['statement']}")
     if not found:
         print("  Nothing found.")
+
+    open_points = [f for f in facts if not f["decided"] and get_status(f, day) in ("valid", "no date")]
+    if open_points:
+        print("\nNOT DECIDED YET (these are not rules)")
+        for f in open_points:
+            print(f"  - {f['statement']}\n    {f['document']}, {f['location']}")
