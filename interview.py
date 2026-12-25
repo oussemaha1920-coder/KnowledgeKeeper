@@ -100,6 +100,7 @@ def find_gaps(facts):
     for row in db.execute("SELECT * FROM questions"):
         gaps.append(f"Open question: {row['question']} (from {row['document']}: \"{row['quote']}\")")
     db.close()
+    gaps += [f"An employee asked, and nobody could answer: {q}" for q in knowledge.load_asked_questions()]
 
     # Leave out what was already discussed in an earlier interview
     done = set()

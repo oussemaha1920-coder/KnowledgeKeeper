@@ -11,6 +11,7 @@ from reader import FOLDER, read_file
 
 DATABASE = Path(__file__).parent / "knowledge.db"
 INTERVIEWS = Path(__file__).parent / "interviews"
+ASKED = Path(__file__).parent / "asked_questions.json"
 
 # These are not real groups. A rule for "everyone" must never be hidden from anybody.
 EVERYONE = {"", "all", "everyone", "everybody", "all employees", "all colleagues", "all staff",
@@ -42,6 +43,11 @@ CREATE TABLE relationships (source TEXT, relation TEXT, target TEXT, document TE
 CREATE TABLE questions (question TEXT, document TEXT, location TEXT, quote TEXT);
 CREATE TABLE expert_links (new_id INTEGER, old_id INTEGER);
 """
+
+
+def load_asked_questions():
+    """Questions of employees that the knowledge base could not answer (see ask.py)."""
+    return json.loads(ASKED.read_text(encoding="utf-8")) if ASKED.exists() else []
 
 
 def connect():

@@ -2,5 +2,9 @@
 .venv/
 documents/
 results/
+interviews/
 knowledge.db
+trainings/
+progress/
+asked_questions.json
 __pycache__/

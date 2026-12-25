@@ -21,6 +21,7 @@ def load():
         fact["ends"] = fact["valid_until"]
         fact["pauses"], fact["exception_to"], fact["contradicts"] = [], set(), set()
         fact["only_confirms"], fact["outdated"] = False, []
+        fact["corrected_on"] = ""  # day of the interview in which an expert corrected this fact
 
     for a, kind, b in links:
         new, old = by_id[a], by_id[b]
@@ -31,6 +32,8 @@ def load():
             # A permanent fact ends the old one, one day before it starts
             day_before = (date.fromisoformat(new["valid_from"]) - timedelta(days=1)).isoformat()
             old["ends"] = min(day_before, old["ends"] or day_before)
+            if new["date_source"] == "interview":
+                old["corrected_on"] = new["valid_from"]
             is_document = not old["document"].startswith("Interview")
             if is_document and (not old["valid_from"] or new["document"].startswith("Interview")):
                 # This document still contains the old version and should be corrected
