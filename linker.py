@@ -13,13 +13,13 @@ PROMPT = """These facts come from different documents of one organisation.
 Each line: number | document | valid from | valid until | group | statement
 
 1. links: find the facts that belong together, even if they use different words
-(e.g. "closing fee" and "acquisition charge"). Types:
+(e.g. "bill" and "invoice"). Types:
 - replaces: A is a newer version of B and has a different content. The document of A
   introduces it as a change or gives it its own start date. Also use this if A is only
   temporary, or if A forbids something that B allows.
 - exception: A is a special rule for a group or situation and is used INSTEAD of the general
   rule B. Link A to every general version of the rule.
-- adds: A is given ON TOP of B, so both apply together (e.g. "3 extra days").
+- adds: A is given ON TOP of B, so both apply together (e.g. a bonus on top of the salary).
 - confirms: A only says that B stays the same or applies again. If A also contains any
   information that is not in B, do not use this type.
 - contradicts: A and B cannot both be true, and no document announces a change.
@@ -87,7 +87,15 @@ def load_links(facts):
         raise FileNotFoundError("The facts have changed. Run linker.py first.")
     answer = json.loads(file.read_text(encoding="utf-8"))
     groups = {g["name"]: g["final_name"] for g in answer["groups"]}
-    return check_links(answer["links"], facts), groups
+
+    # What an expert decided in an interview is stronger than the links of the AI
+    db = knowledge.connect()
+    expert = [(row["new_id"], "replaces", row["old_id"]) for row in db.execute("SELECT * FROM expert_links")]
+    db.close()
+    replaced = {(a, b) for a, _, b in expert}
+    links = [(a, kind, b) for a, kind, b in check_links(answer["links"], facts)
+             if (a, b) not in replaced and (b, a) not in replaced]
+    return links + expert, groups
 
 
 if __name__ == "__main__":

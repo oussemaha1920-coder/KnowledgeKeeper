@@ -4,6 +4,7 @@
 
 from datetime import date, datetime, timedelta
 
+from knowledge import is_everyone
 from linker import load_facts, load_links
 
 
@@ -15,7 +16,8 @@ def load():
 
     for fact in facts:
         fact["conditions"] = {name: groups.get(value, value)
-                              for name, value in fact["conditions"].items()}
+                              for name, value in fact["conditions"].items()
+                              if not is_everyone(groups.get(value, value))}
         fact["ends"] = fact["valid_until"]
         fact["pauses"], fact["exception_to"], fact["contradicts"] = [], set(), set()
         fact["only_confirms"], fact["outdated"] = False, []
@@ -29,13 +31,16 @@ def load():
             # A permanent fact ends the old one, one day before it starts
             day_before = (date.fromisoformat(new["valid_from"]) - timedelta(days=1)).isoformat()
             old["ends"] = min(day_before, old["ends"] or day_before)
-            if not old["valid_from"]:
-                # A document without a date still contains the old version
+            is_document = not old["document"].startswith("Interview")
+            if is_document and (not old["valid_from"] or new["document"].startswith("Interview")):
+                # This document still contains the old version and should be corrected
                 new["outdated"].append(old)
         elif kind == "exception":
             new["exception_to"].add(b)
         elif kind == "confirms":
             new["only_confirms"] = True
+            # Do not lose the reason of the fact that we hide
+            old["reason"] = old["reason"] or new["reason"]
         elif kind == "contradicts":
             new["contradicts"].add(b)
             old["contradicts"].add(a)
@@ -62,12 +67,12 @@ def get_status(fact, day):
     """day is a text like 2026-12-24. Such dates can be compared directly with < and >."""
     if fact["ends"] and fact["ends"] < day:
         return "historical"
+    if any(start <= day <= end for start, end in fact["pauses"]):
+        return "paused"
     if not fact["valid_from"]:
         return "no date"
     if fact["valid_from"] > day:
         return "future"
-    if any(start <= day <= end for start, end in fact["pauses"]):
-        return "paused"
     return "valid"
 
 
@@ -130,8 +135,10 @@ if __name__ == "__main__":
         print(f"  - {f['statement']}{group}")
         if f["reason"]:
             print(f"    why: {f['reason']}")
-        note = " (date of the whole document)" if f["date_source"] == "document" else ""
-        print(f"    since {f['valid_from'] or 'UNKNOWN'}{note} | {f['document']}, {f['location']}")
+        note = {"document": " (date of the whole document)",
+                "interview": " (day of the interview)"}.get(f["date_source"], "")
+        until = f" until {f['ends']}" if f["ends"] else ""
+        print(f"    since {f['valid_from'] or 'UNKNOWN'}{note}{until} | {f['document']}, {f['location']}")
         for other in f["contradicts"] & shown:
             print(f"    (!) CONTRADICTION, ask an expert: {statements[other]}")
         for old in f["outdated"]:

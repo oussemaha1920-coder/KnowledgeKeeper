@@ -27,23 +27,26 @@ Find:
 - facts: every rule, price, deadline, procedure or other useful statement
 - relationships: how topics or terms are connected
 - open_questions: places where the document itself leaves something out that a new employee
-  would need. For example: a vague description ("the usual setting", "by feel", "a certain
-  noise"), an unknown cause, something that only a named person knows, or an event without a
-  date. Write one short question for the author and copy the words that show the gap.
+  would need. For example: a vague description ("the normal value", "if it looks suspicious",
+  "as always"), an unknown cause, something that only a named person knows, or a change
+  without a date ("since the move"). Write one short question for the author and copy the words that show the gap.
   Do not ask about things the document already explains. Leave the list empty if nothing is open.
 - document_valid_from: the date (YYYY-MM-DD) from which the rules in this document apply as a
   whole, if the document says so. Empty if there is no such date or several different ones.
 
 Rules for facts:
 - topic: a short general name for the subject. Do not put the target group in the topic name.
-- aspect: what exactly the fact decides, in 1 to 4 words, e.g. "days per week" or "approval".
+- aspect: what exactly the fact decides, in 1 to 4 words, e.g. "price" or "who signs".
   An exception for one group has the same aspect as the rule it belongs to.
 - Already known, written as topic > aspect: {known_topics}
   If a fact is about the same thing, use exactly the same topic and aspect names, even if the
   document uses other words. Otherwise create new names.
-- statement: one clear sentence that is understandable on its own.
+- statement: one clear sentence that is understandable on its own, with exactly one piece of
+  information. Split a sentence with two values, e.g. a price and a delivery time, into two facts.
+  Always keep the signal or condition that tells people when to do something.
+  For the steps of a procedure, say what must be done before or after this step.
 - reason: why the fact is true or how you notice it, but only if the document says so, e.g.
-  "because the hall is cold". Otherwise an empty string.
+  "because the supplier needs two days". Otherwise an empty string.
 - valid_from / valid_until: format YYYY-MM-DD. Only if the document says when the fact
   starts or stops being valid. Otherwise use an empty string. Never guess a date.
   Only month and year given? Use the first day for valid_from, the last day for valid_until.

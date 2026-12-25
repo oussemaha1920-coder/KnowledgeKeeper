@@ -10,6 +10,15 @@ from analyzer import prepare
 from reader import FOLDER, read_file
 
 DATABASE = Path(__file__).parent / "knowledge.db"
+INTERVIEWS = Path(__file__).parent / "interviews"
+
+# These are not real groups. A rule for "everyone" must never be hidden from anybody.
+EVERYONE = {"", "all", "everyone", "everybody", "all employees", "all colleagues", "all staff",
+            "alle", "jeder", "alle mitarbeitenden", "alle mitarbeiter", "alle beschäftigten"}
+
+
+def is_everyone(group):
+    return group.strip().lower() in EVERYONE
 
 # One table for each kind of knowledge
 TABLES = """
@@ -18,6 +27,7 @@ DROP TABLE IF EXISTS facts;
 DROP TABLE IF EXISTS terms;
 DROP TABLE IF EXISTS relationships;
 DROP TABLE IF EXISTS questions;
+DROP TABLE IF EXISTS expert_links;
 
 CREATE TABLE sections (document TEXT, location TEXT, text TEXT);
 CREATE TABLE facts (
@@ -30,6 +40,7 @@ CREATE TABLE facts (
 CREATE TABLE terms (term TEXT, explanation TEXT, document TEXT);
 CREATE TABLE relationships (source TEXT, relation TEXT, target TEXT, document TEXT);
 CREATE TABLE questions (question TEXT, document TEXT, location TEXT, quote TEXT);
+CREATE TABLE expert_links (new_id INTEGER, old_id INTEGER);
 """
 
 
@@ -50,7 +61,8 @@ def store(db, name, sections, result):
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         [(f["topic"], f["aspect"], f["statement"], f["reason"], f["valid_from"], f["valid_until"],
           f["date_source"],
-          json.dumps({c["name"]: c["value"] for c in f["conditions"]}, ensure_ascii=False),
+          json.dumps({c["name"]: c["value"] for c in f["conditions"]
+                      if not is_everyone(c["value"])}, ensure_ascii=False),
           f["decided"],
           name, f["location"], f["quote"], f["quote_found"]) for f in result["facts"]])
     db.executemany("INSERT INTO terms VALUES (?, ?, ?)",
@@ -59,6 +71,27 @@ def store(db, name, sections, result):
                    [(r["source"], r["relation"], r["target"], name) for r in result["relationships"]])
     db.executemany("INSERT INTO questions VALUES (?, ?, ?, ?)",
                    [(q["question"], name, q["location"], q["quote"]) for q in result["open_questions"]])
+
+
+def store_interviews(db):
+    """Adds what experts told us in interviews. This was already approved by the expert."""
+    for file in sorted(INTERVIEWS.glob("*.json")):
+        interview = json.loads(file.read_text(encoding="utf-8"))
+        name = f"Interview {interview['expert']}"
+        for answer in interview["answers"]:
+            for fact in answer["facts"]:
+                store(db, name, [], {"facts": [fact], "terms": [], "relationships": [],
+                                     "open_questions": []})
+                new_id = db.execute("SELECT MAX(id) FROM facts").fetchone()[0]
+                for old in fact["replaces"]:
+                    row = db.execute(
+                        "SELECT id FROM facts WHERE document = ? AND (statement = ? OR quote = ?)",
+                        (old["document"], old["statement"], old["quote"])).fetchone()
+                    if row:
+                        db.execute("INSERT INTO expert_links VALUES (?, ?)", (new_id, row["id"]))
+                    else:
+                        print(f"WARNING: old fact not found any more: {old['statement']}")
+        print(f"STORED  {name}")
 
 
 def build():
@@ -81,6 +114,7 @@ def build():
     for name, sections, result in documents:
         store(db, name, sections, result)
         print(f"STORED  {name}")
+    store_interviews(db)
     db.commit()
     db.close()
 
