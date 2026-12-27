@@ -1,6 +1,7 @@
 // The start page: five closed tiles. Each one says in a short sentence what you can do there.
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useBackend } from "../backend.jsx";
 import { useLanguage } from "../language.jsx";
 import { countPassed, loadDocuments, loadHistory, loadInterview } from "../memory.js";
 import { openWorld } from "../openWorld.js";
@@ -32,9 +33,10 @@ function Tile({ to, world, title, text, info, children }) {
 
 export default function StartPage({ user }) {
   const { t } = useLanguage();
+  const { mode, rules } = useBackend();
 
   const questionsLeft = user.interview.questions.length - loadInterview(user.id).number;
-  const validRules = getAllRules().filter((rule) => rule.status === "valid").length;
+  const validRules = (mode === "live" ? rules : getAllRules()).filter((rule) => rule.status === "valid").length;
   const passed = countPassed(user, user.learning.level);
   const documentCount = loadDocuments().length;
   const historyCount = loadHistory(user).length;
@@ -74,7 +76,7 @@ export default function StartPage({ user }) {
             "Stellen Sie eine Frage und sehen Sie, was heute gilt und was früher galt.",
             "Ask a question and see what is valid today and what was valid before."
           )}
-          info={t(`${validRules} Regeln gelten`, `${validRules} valid rules`)}
+          info={mode === "loading" ? "" : t(`${validRules} Regeln gelten`, `${validRules} valid rules`)}
         >
           <KnowledgePicture />
         </Tile>

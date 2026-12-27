@@ -38,6 +38,11 @@ export function addToHistory(user, entry) {
   save(`history-${user.id}`, [{ ...entry, id: crypto.randomUUID() }, ...others]);
 }
 
+export function findInHistory(user, question) {
+  const text = JSON.stringify(question);
+  return loadHistory(user).find((entry) => JSON.stringify(entry.question) === text);
+}
+
 export function removeFromHistory(user, id) {
   save(`history-${user.id}`, loadHistory(user).filter((entry) => entry.id !== id));
 }

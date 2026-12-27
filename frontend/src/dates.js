@@ -24,8 +24,20 @@ export function formatMonth(text, language) {
   return toDate(text).toLocaleDateString(LOCALES[language], { month: "long", year: "numeric" });
 }
 
-// "1 May 2023 to 29 February 2024", "since ..." or "from ..."
+// "Since 1 March 2024", or why we do not know the exact day. Used for the rules of the database.
 export function formatPeriod(rule, language) {
+  const say = (german, english) => (language === "de" ? german : english);
+  if (rule.corrected) {
+    return `${say("Vom Experten korrigiert am", "Corrected by the expert on")} ${formatDay(rule.corrected, language)}`;
+  }
+  if (rule.confirmed) return `${say("Bestätigt am", "Confirmed on")} ${formatDay(rule.from, language)}`;
+  if (!rule.from && rule.until) return `${say("Bis", "Until")} ${formatDay(rule.until, language)}`;
+  if (!rule.from) return say("Beginn unbekannt", "Start unknown");
+  return formatDates(rule, language);
+}
+
+// "1 May 2023 to 29 February 2024", "since ..." or "from ..."
+function formatDates(rule, language) {
   const from = formatDay(rule.from, language);
   const german = language === "de";
   if (rule.until) return `${from} ${german ? "bis" : "to"} ${formatDay(rule.until, language)}`;

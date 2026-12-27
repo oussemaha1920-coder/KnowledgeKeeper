@@ -730,7 +730,7 @@ button:active:not(:disabled), a.button:active {
   color: var(--navy);
 }
 
-.status-valid {
+.status-valid, .status-answered {
   background: var(--blue-light);
 }
 
@@ -750,7 +750,7 @@ button:active:not(:disabled), a.button:active {
 
 /* Only for a mouse: a finger has no "hover" */
 @media (hover: hover) and (pointer: fine) {
-  .history-row:hover, .rules a:hover, .document-list a:hover, .findings a:hover, .remove:hover, .menu a:not(.active):hover {
+  .history-row:hover, .rules a:hover, .rules summary:hover, .document-list a:hover, .findings a:hover, .remove:hover, .menu a:not(.active):hover {
     background: var(--ground);
   }
 
@@ -1067,6 +1067,13 @@ button:active:not(:disabled), a.button:active {
   overflow: hidden;
 }
 
+.time-bar span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2; /* long texts end with ... after two lines */
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .time-bar.active {
   background-color: var(--blue);
   color: white;
@@ -1136,6 +1143,147 @@ button:active:not(:disabled), a.button:active {
 
 .time-years span {
   position: absolute;
+}
+
+/* The answer of the real AI */
+.mode {
+  min-height: 1.5em; /* nothing jumps when the text appears */
+}
+
+.answer-live-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 34px;
+}
+
+.answer-live-area .answer-top {
+  min-height: 0;
+}
+
+.answer-live {
+  max-width: 32em;
+  font-size: clamp(21px, 2vw, 25px);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.answer-card > .button {
+  justify-self: start;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.thinking {
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+.warning {
+  max-width: 36em;
+  margin-top: 16px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: #fbe6cf;
+  color: #7d4100;
+}
+
+.sources {
+  flex: 2;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.sources .source {
+  overflow-wrap: anywhere;
+}
+
+.sources .period {
+  margin-top: 4px;
+  font-size: 15px;
+}
+
+.sources .status-valid, .sources .status-historical {
+  background: white;
+}
+
+/* A bar that is too narrow for a sentence shows no text. The sentence stands above it. */
+.answer-live-area .time-bar {
+  container-type: inline-size;
+}
+
+@container (max-width: 90px) {
+  .answer-live-area .time-bar span {
+    display: none;
+  }
+}
+
+.versions {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.versions span {
+  font-size: 15px;
+  color: var(--grey);
+}
+
+.live-rules summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.live-rules summary::-webkit-details-marker {
+  display: none;
+}
+
+.live-rules summary > span {
+  grid-column: 1;
+  font-size: 15px;
+  color: var(--grey);
+}
+
+.live-rules summary strong, .live-rules summary small {
+  grid-column: 1;
+}
+
+.live-rules summary::after {
+  content: "+";
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--blue-text);
+}
+
+.live-rules [open] summary::after {
+  content: "–";
+}
+
+.rule-details {
+  display: grid;
+  gap: 6px;
+  max-width: 44em;
+  margin: 2px 14px 14px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: var(--ground);
 }
 
 /* ---------- 9. Learning ---------- */
@@ -1534,7 +1682,7 @@ button:active:not(:disabled), a.button:active {
   color: var(--grey);
 }
 
-.rules a {
+.rules a, .rules summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 20px;
@@ -1641,6 +1789,10 @@ button:active:not(:disabled), a.button:active {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .live-rules summary {
+    gap: 2px 14px;
+  }
+
   .list-card {
     padding: 22px 20px;
   }
@@ -1689,7 +1841,7 @@ button:active:not(:disabled), a.button:active {
     transition: none !important;
   }
 
-  .tiles-enter .tile {
+  .tiles-enter .tile, .thinking {
     animation: none;
   }
 }

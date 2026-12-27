@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useLanguage } from "./language.jsx";
 
 const LABELS = {
+  answered: { de: "Beantwortet", en: "Answered" },
   valid: { de: "Gilt heute", en: "Valid today" },
   changed: { de: "Hat sich geändert", en: "Has changed" },
   open: { de: "Nicht entschieden", en: "Not decided" },

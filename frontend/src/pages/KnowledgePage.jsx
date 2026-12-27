@@ -1,9 +1,13 @@
 // The page "Wissen": a question, the answer with its source, and what was valid at other times.
+// If Python runs, LiveAnswer and LiveRules show the real data. The parts in this file show the example data.
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useBackend } from "../backend.jsx";
 import { areas } from "../data.js";
 import { formatDay, formatMonth, formatPeriod, today } from "../dates.js";
 import { pick, useLanguage } from "../language.jsx";
+import LiveAnswer from "../LiveAnswer.jsx";
+import LiveRules from "../LiveRules.jsx";
 import { addToHistory, loadDocuments } from "../memory.js";
 import { getAllRules, getStatus, STATUS } from "../rules.js";
 import { findAnswer, getRule } from "../search.js";
@@ -159,11 +163,17 @@ export default function KnowledgePage({ user }) {
   const { state, key } = useLocation(); // the question travels with the page change
   const navigate = useNavigate();
   const question = state?.question;
+  const { mode, version, problem, refresh } = useBackend();
   const entry = question ? findAnswer(question) : null;
 
-  // Every question goes into "Meine Übersicht", together with the answer of today
+  // Look if there are new rules since the last visit. This is free.
   useEffect(() => {
-    if (!question) return;
+    refresh();
+  }, [refresh]);
+
+  // Every example question goes into "Meine Übersicht". For real answers, api.js does this.
+  useEffect(() => {
+    if (!question || mode !== "example") return;
     const answer = findAnswer(question);
     const rule = answer && getRule(answer, today);
     addToHistory(user, {
@@ -174,10 +184,10 @@ export default function KnowledgePage({ user }) {
       },
       status: rule ? "valid" : "unknown",
     });
-  }, [question, user]);
+  }, [question, user, mode]);
 
   function ask(text) {
-    navigate("/wissen", { state: { question: text } });
+    navigate("/wissen", { state: { question: text, send: true } });
   }
 
   return (
@@ -185,12 +195,30 @@ export default function KnowledgePage({ user }) {
       <div className="knowledge-search">
         <h1>{t("Was möchten Sie wissen?", "What would you like to know?")}</h1>
         <SearchForm onAsk={ask} />
+        <p className="small mode">
+          {mode === "live" &&
+            t(
+              "Die KI antwortet aus Ihren Dokumenten. Eine neue Frage kostet 1 bis 2 Cent.",
+              "The AI answers from your documents. A new question costs 1 to 2 cents."
+            )}
+          {mode === "example" &&
+            (problem === "not_ready"
+              ? t(
+                  "Beispieldaten: Die Datenbank ist noch nicht fertig. Das Terminal von api.py sagt, was fehlt.",
+                  "Example data: the database is not ready yet. The terminal of api.py says what is missing."
+                )
+              : t("Beispieldaten: api.py läuft nicht, die KI ist aus.", "Example data: api.py is not running, the AI is off."))}
+        </p>
       </div>
 
       {/* The key gives every new question a fresh card, so the slider starts at today */}
-      {!question && <RuleList />}
-      {question && entry && <Answer key={key} question={question} entry={entry} startDay={state.day} />}
-      {question && !entry && <NoAnswer question={question} />}
+      {mode === "live" && !question && <LiveRules />}
+      {mode === "live" && question && (
+        <LiveAnswer key={key + version} user={user} question={question} send={Boolean(state.send)} />
+      )}
+      {mode === "example" && !question && <RuleList />}
+      {mode === "example" && entry && <Answer key={key} question={question} entry={entry} startDay={state.day} />}
+      {mode === "example" && question && !entry && <NoAnswer question={question} />}
     </main>
   );
 }
