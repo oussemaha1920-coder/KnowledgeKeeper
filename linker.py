@@ -82,6 +82,8 @@ def check_links(links, facts):
 
 def load_links(facts):
     """Returns the checked links and the final group names. Needs no request."""
+    if len(facts) < 2:
+        return [], {}  # nothing to compare, e.g. at the start without documents
     _, file = prepare(facts)
     if not file.exists():
         raise FileNotFoundError("The facts have changed. Run linker.py first.")
