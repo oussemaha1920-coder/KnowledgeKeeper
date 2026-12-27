@@ -2,11 +2,12 @@
 import { useState } from "react";
 import HistoryList from "../HistoryList.jsx";
 import { useLanguage } from "../language.jsx";
+import Offline from "../Offline.jsx";
 import { useHistory } from "../useHistory.js";
 
 export default function HistoryPage({ user }) {
   const { t } = useLanguage();
-  const { history, failed, remove, clear } = useHistory(user);
+  const { history, failed, remove, clear } = useHistory();
   const [asking, setAsking] = useState(false); // "Really delete everything?"
 
   function removeAll() {
@@ -40,9 +41,7 @@ export default function HistoryPage({ user }) {
         )}
       </div>
       <section className="card list-card">
-        {failed && (
-          <p className="warning">{t("Keine Verbindung zu Python. Läuft api.py noch?", "No connection to Python. Is api.py still running?")}</p>
-        )}
+        {failed && <Offline />}
         {history && <HistoryList user={user} history={history} onRemove={remove} />}
       </section>
     </main>

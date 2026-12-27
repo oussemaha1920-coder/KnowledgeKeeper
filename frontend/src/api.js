@@ -34,15 +34,27 @@ export function loadRules() {
 
 // ---------- Who is signed in? ----------
 
-// Returns { id, guest } or null
+// Returns { id, name, guest } or null. guest is 0 for a Google account.
 export async function loadMe() {
   const me = await request("/api/me");
   accountId = me?.id || 0;
   return me;
 }
 
-export async function login(guest) {
-  const me = await request("/api/login", "POST", { guest });
+// Returns { googleClientId, nonce } for the Google button
+export function prepareLogin() {
+  return request("/api/login");
+}
+
+// credential: the signed letter from Google. Python checks it in google_login.py.
+export async function loginWithGoogle(credential) {
+  const me = await request("/api/login/google", "POST", { credential });
+  accountId = me.id;
+  return me;
+}
+
+export async function loginAsGuest(guest) {
+  const me = await request("/api/login/guest", "POST", { guest });
   accountId = me.id;
   return me;
 }
@@ -125,4 +137,28 @@ export function doInterviewStep(step, details = {}) {
 
 export function deleteFact(key) {
   return request(`/api/interview/facts/${key}`, "DELETE");
+}
+
+// ---------- Learning. level: "beginner", "advanced" or "expert" ----------
+
+export function loadTraining(level) {
+  return request(`/api/training/${level}`);
+}
+
+// Sorts new rules into modules: about 1 cent
+export function addRulesToTraining(level) {
+  return request(`/api/training/${level}/path`, "POST");
+}
+
+export function loadModule(level, id) {
+  return request(`/api/training/${level}/${id}`);
+}
+
+// The AI writes the slides and the quiz: about 2 to 3 cents
+export function writeModule(level, id) {
+  return request(`/api/training/${level}/${id}/write`, "POST");
+}
+
+export function saveQuizResult(level, id, score) {
+  return request(`/api/training/${level}/${id}/result`, "POST", { score });
 }

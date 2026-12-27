@@ -1,4 +1,4 @@
-// The answer of the real AI to one question, with its sources and how the rules changed over time.
+// The answer of the AI to one question, with its sources and how the rules changed over time.
 import { useEffect, useRef, useState } from "react";
 import { askQuestion, findSavedAnswer, isRunning } from "./api.js";
 import { formatDay, formatMonth, formatPeriod, today } from "./dates.js";
@@ -48,8 +48,7 @@ function Change({ versions }) {
     );
   }
 
-  const rules = versions.map((rule) => ({ ...rule, label: rule.text }));
-  const active = getRule({ rules }, day);
+  const active = getRule(versions, day);
   const title =
     day === today
       ? `${t("Gilt heute", "Valid today")}, ${formatDay(today, language)}`
@@ -70,7 +69,7 @@ function Change({ versions }) {
           ? active.text
           : t("Für diesen Zeitpunkt ist keine Regel bekannt.", "No rule is known for this time.")}
       </p>
-      <TimeBar rules={rules} activeRule={active} day={day} onChange={setDay} label={title} />
+      <TimeBar rules={versions} activeRule={active} day={day} onChange={setDay} label={title} />
     </div>
   );
 }
@@ -117,20 +116,20 @@ function Result({ result }) {
 
 const PROBLEMS = {
   ai_failed: {
-    de: "Die KI antwortet gerade nicht. Der Grund steht im Terminal von api.py.",
-    en: "The AI does not answer right now. The reason is in the terminal of api.py.",
+    de: "Die KI antwortet gerade nicht. Der Grund steht im schwarzen Fenster.",
+    en: "The AI does not answer right now. The reason is in the black window.",
   },
   not_ready: {
-    de: "Die Regeln werden gerade geändert. Das Terminal von api.py sagt, was fehlt.",
-    en: "The rules are being changed right now. The terminal of api.py says what is missing.",
+    de: "Die Regeln werden gerade geändert. Das schwarze Fenster sagt, was fehlt.",
+    en: "The rules are being changed right now. The black window says what is missing.",
   },
   document_gone: {
     de: "Dieses Dokument gibt es nicht mehr.",
     en: "This document does not exist any more.",
   },
   offline: {
-    de: "Keine Verbindung zu Python. Läuft api.py noch?",
-    en: "No connection to Python. Is api.py still running?",
+    de: "Die App läuft nicht. Starten Sie KnowledgeKeeper noch einmal.",
+    en: "The app is not running. Start KnowledgeKeeper again.",
   },
 };
 
@@ -144,9 +143,8 @@ function takeSend(sendId) {
 
 // sendId: the number of this "send". It is empty if the person only opened an old question.
 // document: the person searched only in this document. onEverywhere: search in all documents instead.
-export default function LiveAnswer({ question, document = "", sendId, onEverywhere }) {
+export default function Answer({ question, document = "", sendId, onEverywhere }) {
   const { t } = useLanguage();
-  const [text] = useState(() => t(question)); // stays the same when the language changes
   const [result, setResult] = useState(null);
   const [step, setStep] = useState("looking"); // "looking", then maybe "asking", then "done"
   const [problem, setProblem] = useState("");
@@ -165,13 +163,13 @@ export default function LiveAnswer({ question, document = "", sendId, onEverywhe
   function askAi() {
     setProblem("");
     setStep("asking");
-    run(() => askQuestion(text, document));
+    run(() => askQuestion(question, document));
   }
 
   useEffect(() => {
     left.current = false;
-    if ((sendId && takeSend(sendId)) || isRunning(text, document)) askAi();
-    else run(() => findSavedAnswer(text, document));
+    if ((sendId && takeSend(sendId)) || isRunning(question, document)) askAi();
+    else run(() => findSavedAnswer(question, document));
     return () => {
       left.current = true;
     };
@@ -180,7 +178,7 @@ export default function LiveAnswer({ question, document = "", sendId, onEverywhe
   return (
     <section className="card answer-card" aria-busy={step !== "done"}>
       <p className="lead">
-        {text}
+        {question}
         {document && ` (${t("nur in", "only in")} ${document})`}
       </p>
       <div className="answer-live-area" aria-live="polite">
@@ -201,7 +199,7 @@ export default function LiveAnswer({ question, document = "", sendId, onEverywhe
         {step === "done" && result && <Result result={result} />}
       </div>
       {step === "done" && document && result && !result.found && (
-        <button className="button" onClick={() => onEverywhere(text)}>
+        <button className="button" onClick={() => onEverywhere(question)}>
           {t("In allen Dokumenten suchen (1 bis 2 Cent)", "Search in all documents (1 to 2 cents)")}
         </button>
       )}

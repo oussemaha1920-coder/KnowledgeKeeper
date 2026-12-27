@@ -1,18 +1,21 @@
-// The page "Dokumente": upload files and find any document of the company again.
+// The page "Dokumente": upload files and find your own documents again.
+// Their knowledge is for everybody (see "Wissen"), but nobody has to scroll through the files of the others.
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FileText, Search, Upload } from "lucide-react";
-import { areas } from "../data.js";
+import { areas } from "../areas.js";
 import { formatDay } from "../dates.js";
 import { PROBLEMS, STATES } from "../documentTexts.js";
 import { useLanguage } from "../language.jsx";
+import Offline from "../Offline.jsx";
 import { TYPES, useDocuments } from "../useDocuments.js";
 
 const ALL = "all";
-const PAGE_SIZE = 10; // a company has hundreds of documents, so we show them in portions
+const PAGE_SIZE = 10;
+const FEW = 6; // so many documents fit on the screen. Search and filters only appear if there are more
 const FIRST_FINDINGS = 5;
 
-function UploadArea({ live, onFiles }) {
+function UploadArea({ onFiles }) {
   const { t } = useLanguage();
   const [dragging, setDragging] = useState(false);
 
@@ -45,14 +48,12 @@ function UploadArea({ live, onFiles }) {
         />
       </label>
       <p>{t("PDF, Word, PowerPoint, E-Mail oder Text", "PDF, Word, PowerPoint, email or text")}</p>
-      {live && (
-        <p className="small">
-          {t(
-            "Alle sehen die Regeln daraus. Bitte nichts Privates hochladen. Kosten: etwa 1 bis 3 Cent pro Datei.",
-            "Everybody sees its rules, so please upload nothing private. Cost: about 1 to 3 cents per file."
-          )}
-        </p>
-      )}
+      <p className="small">
+        {t(
+          "Die Liste sehen nur Sie. Das Wissen daraus finden alle, also bitte nichts Privates hochladen. Kosten: etwa 1 bis 3 Cent pro Datei.",
+          "Only you see this list. Everybody can find the knowledge in it, so please upload nothing private. Cost: about 1 to 3 cents per file."
+        )}
+      </p>
     </div>
   );
 }
@@ -89,42 +90,22 @@ function WhatHappens() {
 function DocumentRow({ document }) {
   const { language, t } = useLanguage();
   const area = areas.find((item) => item.id === document.area);
-  const count = document.rules.length;
-  const old = document.rules.filter((rule) => rule.status === "historical").length;
 
   return (
     <li>
       <Link to={`/dokumente/${document.id}`}>
         <FileText size={26} strokeWidth={1.7} aria-hidden="true" />
         <div>
-          <strong>{t(document.name)}</strong>
+          <strong>{document.name}</strong>
           <span>
             {t(area.name)}, {document.type}, {formatDay(document.date, language)}
           </span>
         </div>
-        {document.state !== "ready" ? (
+        {document.state !== "ready" && (
           <span className={`status status-${document.state}`}>{t(STATES[document.state])}</span>
-        ) : (
-          <span className="rule-count">
-            {t(`${count} ${count === 1 ? "Regel" : "Regeln"}`, `${count} ${count === 1 ? "rule" : "rules"}`)}
-            {old > 0 && t(`, ${old} historisch`, `, ${old} historical`)}
-          </span>
         )}
       </Link>
     </li>
-  );
-}
-
-function ExampleFinding({ finding }) {
-  const { t } = useLanguage();
-  const { title, text, question } = finding;
-
-  return (
-    <Link to={question ? "/wissen" : "/interview"} state={question && { question }}>
-      <strong>{t(title)}</strong>
-      <span>{t(text)}</span>
-      <span className="link">{question ? t("Ansehen", "Have a look") : t("Zum Interview", "Go to the interview")}</span>
-    </Link>
   );
 }
 
@@ -134,10 +115,9 @@ const FINDINGS = {
   unclear: { de: "Etwas ist unklar", en: "Something is unclear" },
 };
 
-function LiveFinding({ finding }) {
+function Finding({ finding }) {
   const { t } = useLanguage();
   const { kind, text, other, source, other_source: otherSource } = finding;
-  const interview = t("Interview", "Interview");
 
   return (
     <div className="finding">
@@ -152,35 +132,34 @@ function LiveFinding({ finding }) {
           {other}
         </span>
       )}
-      <small>{[...new Set([source || interview, other && (otherSource || interview)])].filter(Boolean).join(", ")}</small>
+      <small>{[...new Set([source, otherSource])].filter(Boolean).join(", ")}</small>
     </div>
   );
 }
 
-function Findings({ live, findings }) {
+function Findings({ findings }) {
   const { t } = useLanguage();
   const [all, setAll] = useState(false);
-  const Finding = live ? LiveFinding : ExampleFinding;
 
   return (
     <details className="card findings fold">
-      <summary>{t(`Das hat die KI gefunden (${findings.length})`, `What the AI found (${findings.length})`)}</summary>
+      <summary>{t("Das ist der KI aufgefallen", "What the AI noticed")}</summary>
       {(all ? findings : findings.slice(0, FIRST_FINDINGS)).map((finding, index) => (
         <Finding key={index} finding={finding} />
       ))}
       {!all && findings.length > FIRST_FINDINGS && (
         <button className="button button-light" onClick={() => setAll(true)}>
-          {t(`Mehr anzeigen (${findings.length - FIRST_FINDINGS})`, `Show more (${findings.length - FIRST_FINDINGS})`)}
+          {t("Mehr anzeigen", "Show more")}
         </button>
       )}
     </details>
   );
 }
 
-export default function DocumentsPage({ user }) {
+export default function DocumentsPage() {
   const { t } = useLanguage();
   const { state } = useLocation(); // after deleting: { deleted: the document }
-  const { live, documents: loaded, findings, upload, restore } = useDocuments(user);
+  const { documents: loaded, findings, failed, upload } = useDocuments();
   const [deleted, setDeleted] = useState(state?.deleted);
   const [problems, setProblems] = useState([]); // files that did not work: { name, code }
   const [sending, setSending] = useState(false);
@@ -190,15 +169,14 @@ export default function DocumentsPage({ user }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const documents = loaded || [];
 
-  // The words can be in the name or in the name of the person
   function matchesSearch(document) {
-    return `${t(document.name)} ${document.type} ${document.ownerName}`.toLowerCase().includes(search.trim().toLowerCase());
+    return document.name.toLowerCase().includes(search.trim().toLowerCase());
   }
 
   const found = documents.filter(matchesSearch);
   const shown = found
     .filter((document) => area === ALL || document.area === area)
-    .sort((a, b) => (order === "name" ? t(a.name).localeCompare(t(b.name)) : b.date.localeCompare(a.date)));
+    .sort((a, b) => (order === "name" ? a.name.localeCompare(b.name) : b.date.localeCompare(a.date)));
 
   async function handleFiles(files) {
     setProblems([]);
@@ -209,30 +187,19 @@ export default function DocumentsPage({ user }) {
     setSending(false);
   }
 
-  async function undo() {
-    await restore(deleted.id);
-    setDeleted(null);
-  }
-
   return (
     <main className="documents">
-      <h1>{t("Dokumente", "Documents")}</h1>
+      <h1>{t("Ihre Dokumente", "Your documents")}</h1>
 
-      <UploadArea live={live} onFiles={handleFiles} />
+      <UploadArea onFiles={handleFiles} />
       <WhatHappens />
 
+      {failed && <Offline />}
       <div role="status">
         {deleted && (
-          <div className="card notice">
-            <p>
-              {t("Gelöscht:", "Deleted:")} {t(deleted.name)}
-            </p>
-            {!live && (
-              <button className="button button-light" onClick={undo}>
-                {t("Rückgängig machen", "Undo")}
-              </button>
-            )}
-          </div>
+          <p className="card notice">
+            {t("Gelöscht:", "Deleted:")} {deleted.name}
+          </p>
         )}
         {sending && <p>{t("Wird hochgeladen …", "Uploading …")}</p>}
         {problems.map(({ name, code }) => (
@@ -240,60 +207,58 @@ export default function DocumentsPage({ user }) {
             <strong>{name}:</strong> {t(PROBLEMS[code] || PROBLEMS.offline)}
           </p>
         ))}
-        {documents.some((document) => document.state === "draft") && (
-          <p className="small">
-            {t(
-              "Entwurf: Neue Dateien werden noch nicht gelesen und bleiben auf Ihrem Gerät.",
-              "Draft: new files are not read yet and stay on your device."
+      </div>
+
+      {documents.length > 0 && (
+        <div className="documents">
+          <section className="card list-card">
+            {documents.length > FEW && (
+              <>
+                <div className="toolbar">
+                  <label className="filter">
+                    <Search size={20} aria-hidden="true" />
+                    <input
+                      aria-label={t("Dokument suchen", "Search documents")}
+                      placeholder={t("Dokument suchen", "Search documents")}
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                    />
+                  </label>
+                  <select aria-label={t("Sortieren", "Sort")} value={order} onChange={(event) => setOrder(event.target.value)}>
+                    <option value="newest">{t("Neueste zuerst", "Newest first")}</option>
+                    <option value="name">{t("Nach Name", "By name")}</option>
+                  </select>
+                </div>
+                <div className="chips" role="group" aria-label={t("Bereich", "Area")}>
+                  {[{ id: ALL, name: { de: "Alle", en: "All" } }, ...areas].map((item) => {
+                    const count = found.filter((document) => item.id === ALL || document.area === item.id).length;
+                    if (count === 0 && item.id !== ALL && item.id !== area) return null; // hide empty areas
+                    return (
+                      <button key={item.id} className="chip" aria-pressed={item.id === area} onClick={() => setArea(item.id)}>
+                        {t(item.name)} <span>{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
             )}
-          </p>
-        )}
-      </div>
 
-      <div className="documents">
-        <section className="card list-card">
-          <div className="toolbar">
-            <label className="filter">
-              <Search size={20} aria-hidden="true" />
-              <input
-                aria-label={t("Dokument suchen", "Search documents")}
-                placeholder={t("Dokument oder Person suchen", "Search a document or person")}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-            <select aria-label={t("Sortieren", "Sort")} value={order} onChange={(event) => setOrder(event.target.value)}>
-              <option value="newest">{t("Neueste zuerst", "Newest first")}</option>
-              <option value="name">{t("Nach Name", "By name")}</option>
-            </select>
-          </div>
-          <div className="chips" role="group" aria-label={t("Bereich", "Area")}>
-            {[{ id: ALL, name: { de: "Alle", en: "All" } }, ...areas].map((item) => {
-              const count = found.filter((document) => item.id === ALL || document.area === item.id).length;
-              if (count === 0 && item.id !== ALL && item.id !== area) return null; // hide empty areas
-              return (
-                <button key={item.id} className="chip" aria-pressed={item.id === area} onClick={() => setArea(item.id)}>
-                  {t(item.name)} <span>{count}</span>
-                </button>
-              );
-            })}
-          </div>
+            {loaded && shown.length === 0 && <p className="empty">{t("Kein Dokument gefunden.", "No document found.")}</p>}
+            <ul className="document-list">
+              {shown.slice(0, limit).map((document) => (
+                <DocumentRow key={document.id} document={document} />
+              ))}
+            </ul>
+            {shown.length > limit && (
+              <button className="button button-light" onClick={() => setLimit(limit + PAGE_SIZE)}>
+                {t("Mehr anzeigen", "Show more")}
+              </button>
+            )}
+          </section>
 
-          {loaded && shown.length === 0 && <p className="empty">{t("Kein Dokument gefunden.", "No document found.")}</p>}
-          <ul className="document-list">
-            {shown.slice(0, limit).map((document) => (
-              <DocumentRow key={document.id} document={document} />
-            ))}
-          </ul>
-          {shown.length > limit && (
-            <button className="button button-light" onClick={() => setLimit(limit + PAGE_SIZE)}>
-              {t(`Mehr anzeigen (${shown.length - limit})`, `Show more (${shown.length - limit})`)}
-            </button>
-          )}
-        </section>
-
-        {findings.length > 0 && <Findings live={live} findings={findings} />}
-      </div>
+          {findings.length > 0 && <Findings findings={findings} />}
+        </div>
+      )}
     </main>
   );
 }

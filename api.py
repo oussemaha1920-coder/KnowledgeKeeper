@@ -1,6 +1,7 @@
 # API - the connection between the website and the Python code
 # The website sends a request to an address (e.g. /api/ask), and this file calls the right function.
-# It only runs on your own computer: http://127.0.0.1:8000
+# It only runs on your own computer. start.py starts it together with the website.
+# For changing the design: "python api.py" (http://127.0.0.1:8000) and "npm run dev" in frontend.
 
 import hashlib
 import json
@@ -16,6 +17,8 @@ from pydantic import BaseModel, Field
 
 import accounts
 import documents
+import google_login
+import learning
 import talks
 from ask import answer_question
 from knowledge import is_interview
@@ -38,6 +41,10 @@ class Guest(BaseModel):
     guest: int = Field(ge=1, le=2)
 
 
+class Credential(BaseModel):
+    credential: str = Field(min_length=1, max_length=5000)
+
+
 class Area(BaseModel):
     area: str
 
@@ -48,6 +55,10 @@ class Role(BaseModel):
 
 class Answer(BaseModel):
     text: str = Field(min_length=1, max_length=talks.MAX_LENGTH)
+
+
+class Score(BaseModel):
+    score: float = Field(ge=0, le=1)
 
 
 class Confirmation(BaseModel):
@@ -142,10 +153,33 @@ def get_me(session: str = Cookie("")):
     return accounts.find_user(session)
 
 
-@app.post("/api/login")
-def login(data: Guest, request: Request, response: Response, visitor: str = Cookie("")):
+@app.get("/api/login")
+def prepare_login(request: Request, response: Response):
+    """What the login page needs for the Google button. No client id means: only guests."""
+    nonce = secrets.token_urlsafe(32)
+    set_cookie(request, response, "nonce", nonce, 1)
+    return {"googleClientId": google_login.CLIENT_ID, "nonce": nonce}
+
+
+@app.post("/api/login/google")
+def login_with_google(data: Credential, request: Request, response: Response, nonce: str = Cookie("")):
+    if not google_login.CLIENT_ID:
+        raise HTTPException(status_code=404, detail="google_failed")
+    try:
+        google_id, name = google_login.read_letter(data.credential, nonce)
+    except Exception as error:  # a wrong letter, or Google cannot be reached
+        raise problem("google_failed", error, 401)
+    response.delete_cookie("nonce")  # every number works only once
+    token = accounts.sign_in(f"google:{google_id}", 0, name)
+    set_cookie(request, response, "session", token, accounts.DAYS_SIGNED_IN)
+    return accounts.find_user(token)
+
+
+@app.post("/api/login/guest")
+def login_as_guest(data: Guest, request: Request, response: Response, visitor: str = Cookie("")):
+    """Two people who try the same guest are still two different users, because of their browsers."""
     visitor = visitor or secrets.token_urlsafe(32)  # the first visit of this browser
-    token = accounts.sign_in(visitor, data.guest)
+    token = accounts.sign_in(visitor, data.guest, accounts.GUESTS[data.guest])
     set_cookie(request, response, "visitor", visitor, 365)
     set_cookie(request, response, "session", token, accounts.DAYS_SIGNED_IN)
     return accounts.find_user(token)
@@ -161,8 +195,10 @@ def logout(response: Response, session: str = Cookie("")):
 # ---------- Shared: the rules ----------
 
 @app.get("/api/rules")
-def get_rules():
+def get_rules(session: str = Cookie("")):
     """All rules for the page "Knowledge". This never uses the AI, so it is free."""
+    if not accounts.find_user(session):
+        return {"rules": []}  # not signed in: the website only learns that Python is running
     return {"rules": get_all_rules(load_all_facts())[0]}
 
 
@@ -226,7 +262,7 @@ def show_document_error(request: Request, error: documents.DocumentError):
 
 @app.get("/api/documents")
 def get_documents(user: dict = Depends(get_user)):
-    return {"documents": documents.list_all(user["id"]), "findings": documents.list_findings()}
+    return {"documents": documents.list_all(user["id"]), "findings": documents.list_findings(user["id"])}
 
 
 @app.post("/api/documents")
@@ -243,13 +279,13 @@ async def add_document(name: str, request: Request, area: str = "unsorted", user
 
 @app.post("/api/documents/{document_id}/read")
 def read_document(document_id: int, user: dict = Depends(get_user)):
-    documents.read_again(document_id)
+    documents.read_again(user["id"], document_id)
     return {}
 
 
 @app.put("/api/documents/{document_id}")
 def change_document(document_id: int, data: Area, user: dict = Depends(get_user)):
-    documents.change_area(document_id, data.area)
+    documents.change_area(user["id"], document_id, data.area)
     return {}
 
 
@@ -322,6 +358,53 @@ def connect_rules(user: dict = Depends(get_user)):
 @app.delete("/api/interview/facts/{key}")
 def delete_fact(key: str, user: dict = Depends(get_user)):
     return do(talks.delete_fact, user, key)
+
+
+# ---------- Learning: the training is shared, the results are private ----------
+
+@app.exception_handler(learning.LearningError)
+def show_learning_error(request: Request, error: learning.LearningError):
+    return JSONResponse({"detail": str(error)}, status_code=409)
+
+
+@app.get("/api/training/{level}")
+def get_training(level: str, user: dict = Depends(get_user)):
+    return learning.show(user["id"], level)
+
+
+@app.post("/api/training/{level}/path")
+def add_rules_to_training(level: str, user: dict = Depends(get_user)):
+    """The AI sorts new rules into modules: about 1 cent."""
+    try:
+        learning.add_new_rules()
+    except learning.LearningError:
+        raise
+    except Exception as error:
+        raise problem("ai_failed", error, 502)
+    return learning.show(user["id"], level)
+
+
+@app.get("/api/training/{level}/{module_id}")
+def get_module(level: str, module_id: str, user: dict = Depends(get_user)):
+    return learning.open_module(user["id"], level, module_id)
+
+
+@app.post("/api/training/{level}/{module_id}/write")
+def write_module(level: str, module_id: str, user: dict = Depends(get_user)):
+    """The AI writes the slides and the quiz: about 2 to 3 cents. After that it is free for everybody."""
+    try:
+        learning.create_module(user["id"], level, module_id)
+    except learning.LearningError:
+        raise
+    except Exception as error:
+        raise problem("ai_failed", error, 502)
+    return learning.show(user["id"], level)
+
+
+@app.post("/api/training/{level}/{module_id}/result")
+def save_quiz_result(level: str, module_id: str, data: Score, user: dict = Depends(get_user)):
+    learning.save_result(user["id"], level, module_id, data.score)
+    return learning.show(user["id"], level)
 
 
 if __name__ == "__main__":

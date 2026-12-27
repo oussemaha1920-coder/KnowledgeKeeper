@@ -1,13 +1,10 @@
-// The list of old questions with a delete button. The start page and "Meine Übersicht" use it.
+// The list of old questions with a delete button.
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { useLanguage } from "./language.jsx";
 
 const LABELS = {
   answered: { de: "Beantwortet", en: "Answered" },
-  valid: { de: "Gilt heute", en: "Valid today" },
-  changed: { de: "Hat sich geändert", en: "Has changed" },
-  open: { de: "Nicht entschieden", en: "Not decided" },
   unknown: { de: "Noch keine Antwort", en: "No answer yet" },
 };
 
@@ -18,21 +15,17 @@ export default function HistoryList({ user, history, onRemove }) {
 
   return (
     <ul className="history">
-      {history.map((entry) => (
-        <li key={entry.id}>
-          <Link to="/wissen" state={{ question: entry.question, document: entry.document, owner: user.id }} className="history-row">
+      {history.map(({ id, question, document, info, status }) => (
+        <li key={id}>
+          <Link to="/wissen" state={{ question, document, owner: user.id }} className="history-row">
             <strong>
-              {t(entry.question)}
-              {entry.document && ` (${t("nur in", "only in")} ${entry.document})`}
+              {question}
+              {document && ` (${t("nur in", "only in")} ${document})`}
             </strong>
-            <span>{t(entry.info)}</span>
-            <span className={`status status-${entry.status}`}>{t(LABELS[entry.status])}</span>
+            <span>{info}</span>
+            <span className={`status status-${status}`}>{t(LABELS[status])}</span>
           </Link>
-          <button
-            className="remove"
-            aria-label={`${t("Löschen", "Delete")}: ${t(entry.question)}`}
-            onClick={() => onRemove(entry.id)}
-          >
+          <button className="remove" aria-label={`${t("Löschen", "Delete")}: ${question}`} onClick={() => onRemove(id)}>
             <X size={20} aria-hidden="true" />
           </button>
         </li>

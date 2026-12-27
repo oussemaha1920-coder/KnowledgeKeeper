@@ -37,12 +37,9 @@ export default function Header({ user, onLogout }) {
       <div className="header-side header-user">
         <LanguageButton />
         <span className="avatar" role="img" aria-label={`${t("Angemeldet als", "Signed in as")} ${user.name}`}>
-          {user.initials}
+          {user.name.slice(0, 1).toUpperCase()}
         </span>
-        <button
-          className="link-button"
-          onClick={onLogout}
-        >
+        <button className="link-button" onClick={onLogout}>
           {t("Abmelden", "Sign out")}
         </button>
       </div>

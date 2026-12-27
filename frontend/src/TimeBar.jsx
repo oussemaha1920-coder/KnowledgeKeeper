@@ -46,7 +46,7 @@ export default function TimeBar({ rules, activeRule, day, onChange, label }) {
               className={rule === activeRule ? "time-bar active" : "time-bar"}
               style={{ left: `${left}%`, width: `${right - left}%` }}
             >
-              <span>{t(rule.value || rule.label)}</span>
+              <span>{rule.text}</span>
             </div>
           );
         })}

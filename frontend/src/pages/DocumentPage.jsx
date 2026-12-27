@@ -1,16 +1,15 @@
 // The page of one document: which rules came out of it, where they are used, and "delete".
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { areas } from "../data.js";
-import { formatDay, formatPeriod } from "../dates.js";
+import { areas } from "../areas.js";
+import { formatDay } from "../dates.js";
 import { PROBLEMS } from "../documentTexts.js";
 import { useLanguage } from "../language.jsx";
-import LiveDocument from "../LiveDocument.jsx";
-import { STATUS } from "../rules.js";
-import { modules } from "../training.js";
+import DocumentDetails from "../DocumentDetails.jsx";
+import Offline from "../Offline.jsx";
 import { useDocuments } from "../useDocuments.js";
 
-function DeleteBox({ ruleCount, onDelete }) {
+function DeleteBox({ onDelete }) {
   const { t } = useLanguage();
   const [asking, setAsking] = useState(false);
 
@@ -24,14 +23,12 @@ function DeleteBox({ ruleCount, onDelete }) {
   return (
     <section className="card delete-box">
       <h2>{t("Wirklich für alle löschen?", "Really delete it for everybody?")}</h2>
-      {ruleCount > 0 && (
-        <p>
-          {t(
-            `${ruleCount} ${ruleCount === 1 ? "Regel verschwindet" : "Regeln verschwinden"} aus Wissen. Ist das Dokument nur alt? Dann behalten Sie es: Alte Regeln werden von allein historisch.`,
-            `${ruleCount} ${ruleCount === 1 ? "rule disappears" : "rules disappear"} from Knowledge. Is the document only old? Then keep it: old rules become historical by themselves.`
-          )}
-        </p>
-      )}
+      <p>
+        {t(
+          "Das Wissen daraus verschwindet auch. Ist das Dokument nur alt? Dann behalten Sie es: Alte Regeln werden von allein historisch.",
+          "The knowledge in it disappears too. Is the document only old? Then keep it: old rules become historical by themselves."
+        )}
+      </p>
       <div className="chips">
         <button className="button button-danger" onClick={onDelete}>
           {t("Löschen", "Delete")}
@@ -40,33 +37,6 @@ function DeleteBox({ ruleCount, onDelete }) {
           {t("Behalten", "Keep it")}
         </button>
       </div>
-    </section>
-  );
-}
-
-// Only for the example data
-function WhereUsed({ document }) {
-  const { t } = useLanguage();
-
-  return (
-    <section className="card findings">
-      <h2>{t("Wo es benutzt wird", "Where it is used")}</h2>
-      <Link to="/wissen">
-        <strong>{t("Wissen", "Knowledge")}</strong>
-        <span>{t(`${document.rules.length} Regeln`, `${document.rules.length} rules`)}</span>
-      </Link>
-      <Link to="/interview">
-        <strong>{t("Interview", "Interview")}</strong>
-        <span>{t(`${document.questions} offene Fragen an Experten`, `${document.questions} open questions for experts`)}</span>
-      </Link>
-      <Link to="/lernen">
-        <strong>{t("Lernen", "Learning")}</strong>
-        <span>
-          {document.modules.length > 0
-            ? document.modules.map((number) => t(modules[number].title)).join(", ")
-            : t("Noch kein Modul", "No module yet")}
-        </span>
-      </Link>
     </section>
   );
 }
@@ -82,8 +52,8 @@ function ReadBox({ state, onRead }) {
           t("Die KI hat diese Datei noch nicht gelesen.", "The AI has not read this file yet.")}
         {state === "failed" &&
           t(
-            "Das hat nicht geklappt. Der Grund steht im Terminal von api.py.",
-            "This did not work. The reason is in the terminal of api.py."
+            "Das hat nicht geklappt. Der Grund steht im schwarzen Fenster.",
+            "This did not work. The reason is in the black window."
           )}
         {["waiting", "reading"].includes(state) &&
           t("Die KI liest die Datei und sucht Regeln …", "The AI is reading the file and looking for rules …")}
@@ -103,14 +73,13 @@ export default function DocumentPage({ user }) {
   const { language, t } = useLanguage();
   const { id } = useParams(); // the last part of the address
   const navigate = useNavigate();
-  const { live, documents, changeArea, remove, readAgain } = useDocuments(user);
+  const { documents, failed, changeArea, remove, readAgain } = useDocuments();
   const [problem, setProblem] = useState("");
   const [leaving, setLeaving] = useState(false);
 
-  if (!documents || leaving) return <main className="documents" />;
+  if (!documents || leaving) return <main className="documents">{failed && <Offline />}</main>;
   const document = documents.find((item) => item.id === id);
   if (!document) return <Navigate to="/dokumente" replace />;
-  const { rules } = document;
   const isBusy = ["waiting", "reading", "comparing"].includes(document.state);
 
   // Shows a problem instead of doing nothing
@@ -128,7 +97,7 @@ export default function DocumentPage({ user }) {
     run(async () => {
       setLeaving(true);
       await remove(id);
-      navigate("/dokumente", { state: { deleted: { id, name: document.name } } });
+      navigate("/dokumente", { state: { deleted: { name: document.name } } });
     });
   }
 
@@ -139,10 +108,9 @@ export default function DocumentPage({ user }) {
       </Link>
       <div className="page-head">
         <div>
-          <h1>{t(document.name)}</h1>
+          <h1>{document.name}</h1>
           <p className="lead">
             {document.type}, {formatDay(document.date, language)}
-            {document.ownerName && `, ${t("hochgeladen von", "uploaded by")} ${document.ownerName}`}
           </p>
         </div>
         <label className="area-field">
@@ -159,57 +127,23 @@ export default function DocumentPage({ user }) {
 
       {problem && <p className="warning">{t(PROBLEMS[problem] || PROBLEMS.offline)}</p>}
 
-      {live && document.state === "ready" && <LiveDocument user={user} document={document} />}
-      {live && document.state !== "ready" && (
+      {document.state === "ready" ? (
+        <DocumentDetails user={user} document={document} />
+      ) : (
         <section className="card list-card">
           <ReadBox state={document.state} onRead={() => run(() => readAgain(id))} />
         </section>
       )}
 
-      {!live && (
-        <div className="documents-body">
-          <section className="card list-card documents-left">
-            <h2>{t("Regeln aus diesem Dokument", "Rules from this document")}</h2>
-            {document.state === "draft" && (
-              <p className="empty">
-                {t(
-                  "Die KI hat diese Datei noch nicht gelesen. Danach stehen hier alle Regeln, mit Datum.",
-                  "The AI has not read this file yet. After that, you will see all its rules here, with their dates."
-                )}
-              </p>
-            )}
-            <ul className="rules">
-              {rules.map((rule, index) => (
-                <li key={index}>
-                  <Link to="/wissen" state={{ question: rule.entry.question }}>
-                    <span>{t(rule.entry.question)}</span>
-                    <strong>{t(rule.value)}</strong>
-                    <small>
-                      <span className={`status status-${rule.status}`}>{t(STATUS[rule.status])}</span>{" "}
-                      {rule.status !== "open" && formatPeriod(rule, language)}
-                    </small>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <div className="documents-right">
-            <WhereUsed document={document} />
-          </div>
-        </div>
-      )}
-
       <div className="document-actions">
         {isBusy ? null : document.mine ? (
-          <DeleteBox ruleCount={rules.length} onDelete={handleDelete} />
+          <DeleteBox onDelete={handleDelete} />
         ) : (
           <p className="small">
-            {document.ownerName
-              ? t(`Nur ${document.ownerName} kann dieses Dokument löschen.`, `Only ${document.ownerName} can delete this document.`)
-              : t(
-                  "Diese Datei liegt direkt im Ordner „documents“. Dort können Sie sie löschen.",
-                  "This file was put directly into the folder “documents”. You can delete it there."
-                )}
+            {t(
+              "Diese Datei liegt direkt im Ordner „documents“. Dort können Sie sie löschen.",
+              "This file was put directly into the folder “documents”. You can delete it there."
+            )}
           </p>
         )}
       </div>

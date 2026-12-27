@@ -3,7 +3,7 @@ import { formatDay, formatPeriod } from "./dates.js";
 import { useLanguage } from "./language.jsx";
 import { STATUS } from "./rules.js";
 
-// "oven_instruction.pdf, Page 1". For an interview we show the day, but not who said it.
+// "handbook.pdf, Page 1". For an interview we show the day, but not who said it.
 export function getSourceName(rule, language) {
   if (rule.interview) {
     const day = formatDay(rule.interview, language);

@@ -85,7 +85,7 @@ def get_phase(talk):
 # ---------- What the expert already confirmed ----------
 
 def get_file(user):
-    name = re.sub(r"[^a-z0-9]+", "-", accounts.GUESTS[user["guest"]].lower())
+    name = re.sub(r"[^a-z0-9]+", "-", user["name"].lower())
     return knowledge.INTERVIEWS / f"{date.today().isoformat()}_{name}_{user['id']}.json"
 
 
@@ -109,7 +109,7 @@ def save_answer(user, question, facts):
         knowledge.INTERVIEWS.mkdir(exist_ok=True)
         file = get_file(user)
         content = load_my_files(user).get(file) or {
-            "expert": accounts.GUESTS[user["guest"]], "user_id": user["id"],
+            "expert": user["name"], "user_id": user["id"],
             "date": date.today().isoformat(), "answers": []}
         content["answers"].append({"question": "" if question.get("own") else question["question"], "gaps": question["gaps"], "facts": facts})
         write(file, content)
@@ -159,7 +159,7 @@ def show(user):
     return {
         "phase": phase,
         "role": talk["role"] if talk else "",
-        "gaps": len(interview.find_gaps(load(), accounts.GUESTS[user["guest"]])) if phase in ("start", "finished") else 0,
+        "gaps": len(interview.find_gaps(load(), user["name"])) if phase in ("start", "finished") else 0,
         "own": own,  # did the expert start this topic?
         "number": plan.index(question) + 1 if question and not own else len(plan),
         "total": len(plan),
@@ -224,7 +224,7 @@ def start(user, role):
     """The AI plans the questions: about 3 to 5 cents."""
     with working(user, "preparing"):
         load_in_phase(user, "start", "finished")
-        expert, facts = accounts.GUESTS[user["guest"]], get_facts()
+        expert, facts = user["name"], get_facts()
         plan = interview.make_plan(facts, interview.find_gaps(facts, expert), expert)
         plan += interview.make_open_questions(facts, expert, role)
         plan.sort(key=lambda question: interview.LEVELS.index(question["importance"]))
@@ -271,7 +271,7 @@ def think(user, talk):
     """The AI reads the answer. It asks once more, or it shows what it understood."""
     # For the AI, a check is a normal question of the interviewer
     dialog = [("Interviewer" if who == "Check" else who, text) for who, text in talk["dialog"]]
-    follow_up, safety, facts = interview.understand(dialog, get_facts(), accounts.GUESTS[user["guest"]])
+    follow_up, safety, facts = interview.understand(dialog, get_facts(), user["name"])
 
     corrected = any(who == "Check" for who, _ in talk["dialog"])
     answers = sum(who == "Expert" for who, _ in dialog)

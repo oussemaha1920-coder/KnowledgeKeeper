@@ -1,10 +1,10 @@
-// One rule of the real database. A click shows why it exists and where it comes from.
+// One rule. A click shows why it exists and where it comes from.
 import { formatPeriod } from "./dates.js";
 import { useLanguage } from "./language.jsx";
 import { STATUS } from "./rules.js";
 import { getSourceName } from "./Sources.jsx";
 
-export default function LiveRule({ rule, showStatus }) {
+export default function Rule({ rule, showStatus }) {
   const { language, t } = useLanguage();
 
   return (

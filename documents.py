@@ -208,29 +208,32 @@ def exists(name):
         return bool(db.execute("SELECT 1 FROM documents WHERE name = ?", (name,)).fetchone())
 
 
-def find(document_id):
+def find(user_id, document_id):
+    """Everybody finds the knowledge of all documents, but works only with their own files.
+    A file that somebody put into the folder by hand has no owner and is visible for all."""
     with accounts.connect() as db:
         row = db.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
-    if not row:
+    if not row or row["user_id"] not in (user_id, None):
         raise DocumentError("not_found")
     return row
 
 
-def read_again(document_id):
+def read_again(user_id, document_id):
     """For documents that nobody read yet, or if something went wrong."""
-    read_later(find(document_id)["name"])
+    read_later(find(user_id, document_id)["name"])
 
 
-def change_area(document_id, area):
+def change_area(user_id, document_id, area):
     if area not in AREAS:
         raise DocumentError("not_found")
+    find(user_id, document_id)
     with accounts.connect() as db:
         db.execute("UPDATE documents SET area = ? WHERE id = ?", (area, document_id))
 
 
 def delete(user_id, document_id):
     """Only the person who uploaded a document can delete it. Its rules disappear for everybody."""
-    document = find(document_id)
+    document = find(user_id, document_id)
     if document["user_id"] != user_id:
         raise DocumentError("not_yours")
     if is_busy(document["name"]):
@@ -263,7 +266,7 @@ def get_interview_state():
 
 
 def list_all(user_id):
-    """All documents, with their state and the points that are unclear."""
+    """The documents of one person, with their state and the points that are unclear."""
     find_files()
     facts = linker.load_facts()
     not_compared = {f["document"] for f in linker.find_new(facts)}
@@ -272,23 +275,23 @@ def list_all(user_id):
     questions = [dict(row) for row in db.execute("SELECT * FROM questions")]
     db.close()
     with accounts.connect() as db:
-        rows = db.execute("""SELECT documents.*, users.guest FROM documents
-                             LEFT JOIN users ON users.id = user_id ORDER BY documents.id DESC""").fetchall()
+        rows = db.execute("SELECT * FROM documents WHERE user_id = ? OR user_id IS NULL ORDER BY id DESC",
+                          (user_id,)).fetchall()
     return [{
         "id": row["id"],
         "name": row["name"],
         "area": row["area"],
         "date": row["added_on"],
-        "owner": row["guest"],  # null: somebody put the file into the folder by hand
-        "mine": row["user_id"] == user_id,
+        "mine": row["user_id"] == user_id,  # False: somebody put the file into the folder by hand
         "state": work.get(row["name"]) or
                  ("ready" if row["name"] in is_read and row["name"] not in not_compared else "new"),
         "questions": [q["question"] for q in questions if q["document"] == row["name"]],
     } for row in rows]
 
 
-def list_findings():
-    """What the AI noticed in all documents: changed rules, contradictions and unclear points."""
+def list_findings(user_id):
+    """What the AI noticed in the documents of one person: changes, contradictions and unclear points."""
+    mine = {document["name"] for document in list_all(user_id)}
     facts = load()
     by_id = {f["id"]: f for f in facts}
     today = date.today().isoformat()
@@ -317,4 +320,4 @@ def list_findings():
             findings.append({"kind": "unclear", "text": row["question"], "other": "",
                              "source": row["document"], "other_source": ""})
     db.close()
-    return findings
+    return [f for f in findings if f["source"] in mine or f["other_source"] in mine]

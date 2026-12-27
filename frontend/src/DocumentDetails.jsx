@@ -1,13 +1,13 @@
-// One real document: a search field that only searches in this document.
+// The page of one document: a search field that only searches in this document.
 // Everything else (all rules, unclear points) stays closed until somebody wants to see it.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "./language.jsx";
-import LiveAnswer from "./LiveAnswer.jsx";
-import LiveRule from "./LiveRule.jsx";
+import Answer from "./Answer.jsx";
+import Rule from "./Rule.jsx";
 import SearchForm from "./SearchForm.jsx";
 
-export default function LiveDocument({ user, document }) {
+export default function DocumentDetails({ user, document }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [asked, setAsked] = useState(null); // { text, id }: the last question on this page
@@ -28,7 +28,7 @@ export default function LiveDocument({ user, document }) {
       )}
 
       {asked && (
-        <LiveAnswer
+        <Answer
           key={asked.id}
           question={asked.text}
           document={document.name}
@@ -39,17 +39,17 @@ export default function LiveDocument({ user, document }) {
 
       {rules.length > 0 && (
         <details className="card fold">
-          <summary>{t(`Alle Regeln (${rules.length})`, `All rules (${rules.length})`)}</summary>
+          <summary>{t("Was die KI darin gelesen hat", "What the AI read in it")}</summary>
           <ul className="rules live-rules">
             {rules.map((rule) => (
-              <LiveRule key={rule.id} rule={rule} showStatus />
+              <Rule key={rule.id} rule={rule} showStatus />
             ))}
           </ul>
         </details>
       )}
       {questions.length > 0 && (
         <details className="card fold">
-          <summary>{t(`Unklare Punkte (${questions.length})`, `Unclear points (${questions.length})`)}</summary>
+          <summary>{t("Was darin unklar ist", "What is unclear in it")}</summary>
           <ul className="points">
             {questions.map((question) => (
               <li key={question}>{question}</li>

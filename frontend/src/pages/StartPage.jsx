@@ -1,12 +1,11 @@
 // The start page: five closed tiles. Each one says in a short sentence what you can do there.
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { loadInterview as loadLiveInterview } from "../api.js";
+import { loadInterview, loadTraining } from "../api.js";
 import { useBackend } from "../backend.jsx";
 import { useLanguage } from "../language.jsx";
-import { countPassed, loadInterview } from "../memory.js";
+import { loadLevel } from "../level.js";
 import { openWorld } from "../openWorld.js";
-import { getAllRules } from "../rules.js";
 import {
   DocumentsPicture,
   InterviewPicture,
@@ -14,7 +13,6 @@ import {
   LearningPicture,
   OverviewPicture,
 } from "../TilePictures.jsx";
-import { modules } from "../training.js";
 import { useDocuments } from "../useDocuments.js";
 import { useHistory } from "../useHistory.js";
 
@@ -34,31 +32,37 @@ function Tile({ to, world, title, text, info, children }) {
   );
 }
 
-// How many questions does the AI still have? null = we do not know it (yet)
-function useQuestionsLeft(user) {
-  const { mode } = useBackend();
-  const [left, setLeft] = useState(null);
+// How far is this person? null = we do not know it (yet)
+function useProgress(user) {
+  const [questionsLeft, setQuestionsLeft] = useState(null);
+  const [training, setTraining] = useState(null); // { passed, count }
 
   useEffect(() => {
-    if (mode === "example") setLeft(user.interview.questions.length - loadInterview(user.id).number);
-    if (mode !== "live") return;
-    loadLiveInterview()
-      .then((interview) => setLeft(interview.total === 0 ? null : interview.left))
-      .catch(() => setLeft(null));
-  }, [mode, user]);
+    loadInterview().then(
+      // Skipped questions are still open too
+      (interview) => setQuestionsLeft(interview.total === 0 ? null : interview.left + interview.skipped),
+      () => {}
+    );
+    loadTraining(loadLevel(user)).then(
+      ({ modules }) =>
+        setTraining({
+          passed: modules.filter((module) => module.progress === "passed").length,
+          count: modules.length,
+        }),
+      () => {}
+    );
+  }, [user]);
 
-  return left;
+  return { questionsLeft, training };
 }
 
 export default function StartPage({ user }) {
   const { t } = useLanguage();
-  const { mode, rules } = useBackend();
+  const { rules } = useBackend();
 
-  const questionsLeft = useQuestionsLeft(user);
-  const validRules = (mode === "live" ? rules : getAllRules()).filter((rule) => rule.status === "valid").length;
-  const passed = countPassed(user, user.learning.level);
-  const { documents } = useDocuments(user);
-  const { history } = useHistory(user);
+  const { questionsLeft, training } = useProgress(user);
+  const { documents } = useDocuments();
+  const { history } = useHistory();
 
   useEffect(() => {
     alreadySeen = true;
@@ -66,7 +70,10 @@ export default function StartPage({ user }) {
 
   return (
     <main className="start">
-      <h1>{t(user.greeting)}</h1>
+      <h1>
+        {t("Guten Tag", "Hello")}
+        {user.guest === 0 && `, ${user.name.split(" ")[0]}`}
+      </h1>
       <div className={alreadySeen ? "tiles" : "tiles tiles-enter"}>
         <Tile
           to="/interview"
@@ -97,7 +104,7 @@ export default function StartPage({ user }) {
             "Stellen Sie eine Frage und sehen Sie, was heute gilt und was früher galt.",
             "Ask a question and see what is valid today and what was valid before."
           )}
-          info={mode === "loading" ? "" : t(`${validRules} Regeln gelten`, `${validRules} valid rules`)}
+          info={rules.length > 0 ? t("Frage stellen", "Ask a question") : t("Noch leer", "Still empty")}
         >
           <KnowledgePicture />
         </Tile>
@@ -110,9 +117,14 @@ export default function StartPage({ user }) {
             "Lernen Sie Schritt für Schritt, mit Folien und einem kurzen Quiz.",
             "Learn step by step, with slides and short quizzes."
           )}
-          info={t(`${passed} von ${modules.length} geschafft`, `${passed} of ${modules.length} passed`)}
+          info={
+            training &&
+            (training.count === 0
+              ? t("Training anlegen", "Create the training")
+              : t(`${training.passed} von ${training.count} geschafft`, `${training.passed} of ${training.count} passed`))
+          }
         >
-          <LearningPicture passed={passed} count={modules.length} />
+          <LearningPicture passed={training?.passed || 0} count={Math.min(training?.count || 4, 7)} />
         </Tile>
 
         <Tile

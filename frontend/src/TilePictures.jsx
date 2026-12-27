@@ -26,13 +26,9 @@ export function KnowledgePicture() {
   return (
     <svg className="picture" viewBox="0 0 220 96" aria-hidden="true">
       <rect x="0" y="0" width="84" height="54" rx="18" fill="#7fd3a0" />
-      <text x="42" y="34" textAnchor="middle" fontSize="19" fontWeight="600" fill="#0d3a28">
-        230°
-      </text>
+      <rect x="18" y="23" width="48" height="8" rx="4" fill="#0d3a28" />
       <rect x="90" y="0" width="130" height="54" rx="18" fill="#0c6b46" />
-      <text x="155" y="34" textAnchor="middle" fontSize="19" fontWeight="600" fill="#fff">
-        225°
-      </text>
+      <path d="M143 27l8 8 16-17" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
       <rect x="0" y="77" width="220" height="6" rx="3" fill="#7fd3a0" />
       <circle className="move-knob" cx="178" cy="80" r="14" fill="#fff" />
     </svg>

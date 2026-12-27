@@ -117,9 +117,13 @@ def answer_question(question, history=(), all_facts=None, document=""):
 
     warnings = []
     by_id = {f["id"]: f for f in all_facts}
-    for fact in [f for f in used_facts if get_status(f, today) in ("valid", "no date")]:
-        for other in fact["contradicts"]:
-            if get_status(by_id[other], today) in ("valid", "no date"):
+    active = ("valid", "no date")
+    shown = set()  # "A contradicts B" and "B contradicts A" is the same warning
+    for fact in [f for f in used_facts if get_status(f, today) in active]:
+        for other in sorted(fact["contradicts"]):
+            pair = frozenset((fact["id"], other))
+            if get_status(by_id[other], today) in active and pair not in shown:
+                shown.add(pair)
                 warnings.append(("contradiction", f"{fact['statement']} / {by_id[other]['statement']}"))
     if result["found"] and not sources:
         warnings.append(("no_source", ""))

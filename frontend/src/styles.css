@@ -116,14 +116,9 @@ button {
   color: var(--grey);
 }
 
-.small, .footnote {
+.small {
   font-size: 15px;
   color: var(--grey);
-}
-
-.footnote {
-  margin-top: auto;
-  text-align: center;
 }
 
 /* ---------- 3. Buttons and fields ---------- */
@@ -156,11 +151,6 @@ button {
 .link {
   font-weight: 600;
   color: var(--blue-text);
-}
-
-.button-wide {
-  width: 100%;
-  min-height: 54px;
 }
 
 .button:disabled {
@@ -424,6 +414,13 @@ button:active:not(:disabled), a.button:active {
 
 .login-card .small {
   margin-top: 14px;
+}
+
+.google {
+  align-self: stretch;
+  min-height: 44px;
+  margin-top: 18px;
+  color-scheme: light; /* otherwise Google draws a white box around its button */
 }
 
 .guest {
@@ -758,7 +755,7 @@ button:active:not(:disabled), a.button:active {
     background: var(--ground);
   }
 
-  .chip:hover, .guest:hover, .options button:not(:disabled):hover {
+  .chip:not([aria-pressed="true"]):hover, .guest:hover, .options button:not(:disabled):hover {
     background: #cfddf3;
   }
 }
@@ -1011,11 +1008,6 @@ button:active:not(:disabled), a.button:active {
 }
 
 /* ---------- 8. Knowledge ---------- */
-.search-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-}
 
 .knowledge {
   display: grid;
@@ -1077,15 +1069,6 @@ button:active:not(:disabled), a.button:active {
   max-width: 34em;
   font-size: 19px;
   line-height: 1.45;
-}
-
-.answer-only {
-  margin-top: 8px;
-  max-width: 24em;
-  font-size: clamp(22px, 3vw, 30px);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.03em;
 }
 
 .answer-main .lead:last-child:not(:first-child) {
@@ -1224,6 +1207,20 @@ button:active:not(:disabled), a.button:active {
 
 .all-rules {
   justify-self: center;
+}
+
+.topics {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.topics summary {
+  cursor: pointer;
+}
+
+.topics .live-rules summary > span {
+  display: none; /* the topic is already selected above */
 }
 
 .quick {
@@ -1423,12 +1420,6 @@ button:active:not(:disabled), a.button:active {
   font-size: 34px;
 }
 
-.learning-body, .documents-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
 .path {
   flex: 1;
   min-width: 240px;
@@ -1496,28 +1487,18 @@ button:active:not(:disabled), a.button:active {
   color: #dbe4f4;
 }
 
-.module-bottom {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.script, .quiz {
+.quiz {
   display: grid;
   align-content: start;
   gap: 10px;
   padding: 26px 28px;
 }
 
-.script {
-  flex: 2;
-}
-
 .quiz {
   flex: 3;
 }
 
-.script h2, .quiz h2 {
+.quiz h2 {
   font-size: 21px;
   line-height: 1.25;
 }
@@ -1563,23 +1544,97 @@ button:active:not(:disabled), a.button:active {
   gap: 12px;
 }
 
+/* The real training: only the next module, everything else is closed */
+.learning-now {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.steps {
+  display: flex;
+  gap: 6px;
+}
+
+.steps span {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: #d3dbe9;
+}
+
+.steps .passed {
+  background: #1f8a5b;
+}
+
+.steps .now {
+  background: var(--blue);
+}
+
+.next-module {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.next-module h2 {
+  font-size: clamp(30px, 4vw, 42px);
+  text-wrap: balance;
+}
+
+.next-module .button {
+  margin-top: 8px;
+}
+
+.next-module .chips {
+  align-items: center;
+  margin-top: 8px;
+}
+
+.next-module .chips .button {
+  margin-top: 0;
+}
+
+.learning-now .slide {
+  align-content: start;
+  min-height: 290px;
+}
+
+.slide .slide-number {
+  color: #cdd7ea;
+}
+
+.slide-explain summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.slide-explain p {
+  margin-top: 8px;
+}
+
+.back {
+  justify-self: start;
+  padding: 0;
+}
+
+.slide-buttons {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fold .path {
+  padding: 0;
+  margin: 0 14px 14px;
+}
+
 /* ---------- 10. Documents ---------- */
 .documents h1 {
   margin: 8px 0 4px;
-}
-
-.documents-left, .documents-right {
-  min-width: 0;
-  display: grid;
-  gap: 16px;
-}
-
-.documents-left {
-  flex: 3;
-}
-
-.documents-right {
-  flex: 2;
 }
 
 .upload {
@@ -1875,7 +1930,7 @@ button:active:not(:disabled), a.button:active {
   overflow-wrap: anywhere;
 }
 
-.document-list div span, .rule-count {
+.document-list div span {
   font-size: 15px;
   color: var(--grey);
 }
@@ -1968,7 +2023,7 @@ button:active:not(:disabled), a.button:active {
     min-height: 420px;
   }
 
-  .interview, .learning-body, .documents-body {
+  .interview {
     flex-direction: column;
     align-items: stretch;
   }
@@ -1987,10 +2042,6 @@ button:active:not(:disabled), a.button:active {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .rule-count {
-    max-width: 86px;
-    text-align: right;
-  }
 
   .live-rules summary {
     gap: 2px 14px;
@@ -2012,11 +2063,6 @@ button:active:not(:disabled), a.button:active {
 
   .tile[data-world="interview"] {
     min-height: 400px;
-  }
-
-  .module-bottom {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .menu {

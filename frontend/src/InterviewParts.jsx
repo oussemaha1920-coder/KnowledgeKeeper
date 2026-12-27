@@ -1,4 +1,4 @@
-// Parts of the interview that the example and the real interview share.
+// Small parts of the interview page.
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Lock } from "lucide-react";
 import { useLanguage } from "./language.jsx";
@@ -7,8 +7,8 @@ export function Message({ from, children }) {
   return <div className={`message message-${from}`}>{children}</div>;
 }
 
-// example: a text for the button "Use an example answer". The real interview has none.
-export function AnswerForm({ example, draft = "", onSend, onSkip, skipLabel }) {
+// draft: an answer that did not arrive the first time
+export function AnswerForm({ draft = "", onSend, onSkip, skipLabel }) {
   const { t } = useLanguage();
   const [text, setText] = useState(draft);
   const field = useRef(null);
@@ -54,11 +54,6 @@ export function AnswerForm({ example, draft = "", onSend, onSkip, skipLabel }) {
         </button>
       </div>
       <div className="chips">
-        {example && (
-          <button type="button" className="chip" onClick={() => setText(example)}>
-            {t("Beispielantwort einsetzen", "Use an example answer")}
-          </button>
-        )}
         <button type="button" className="chip" onClick={onSkip}>
           {skipLabel || t("Frage überspringen", "Skip this question")}
         </button>

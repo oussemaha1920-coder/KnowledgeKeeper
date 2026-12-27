@@ -112,16 +112,22 @@ def make_outline(facts):
 
 
 def find_numbers(text):
-    return {n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", text)}
+    return {n.replace(",", ".").lstrip("0") or "0" for n in re.findall(r"\d+(?:[.,]\d+)?", text)}
+
+
+def find_known_numbers(facts):
+    """All numbers in the facts. Every other number in a training is invented or calculated."""
+    known = set()
+    for fact in facts.values():
+        known |= find_numbers(f"{fact['statement']} {fact['reason']} {fact['valid_from']} {fact['ends']} "
+                              + " ".join(old["statement"] for old in fact["outdated"]))
+    return known
 
 
 def check_module(module, facts):
     """Compares the training with the facts. Returns a list of warnings for the person who approves."""
     warnings = []
-    known = set()
-    for fact in facts.values():
-        known |= find_numbers(f"{fact['statement']} {fact['reason']} {fact['valid_from']} {fact['ends']} "
-                              + " ".join(old["statement"] for old in fact["outdated"]))
+    known = find_known_numbers(facts)
     for slide in module["slides"]:
         text = " ".join([slide["title"], *slide["bullets"], slide["notes"]])
         for number in sorted(find_numbers(text) - known):
@@ -164,7 +170,7 @@ def write_module(plan, facts, level, feedback=""):
     for part in module["slides"] + module["quiz"]:
         part["facts"] = [n for n in part["facts"] if n in facts]
         # Sources come from the database, not from the AI
-        part["sources"] = sorted({f"{facts[n]['document']}, {facts[n]['location']}" for n in part["facts"]})
+        part["sources"] = sorted({f"{knowledge.get_source(facts[n])}, {facts[n]['location']}" for n in part["facts"]})
     for question in module["quiz"]:
         wrong = [a for a in dict.fromkeys(question.pop("wrong")) if a != question["correct"]][:3]
         question["answers"] = [question["correct"], *wrong]
