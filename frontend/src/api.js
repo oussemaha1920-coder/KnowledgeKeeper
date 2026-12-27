@@ -117,7 +117,7 @@ export function loadInterview() {
   return request("/api/interview");
 }
 
-// step: "start", "answer", "retry", "confirm", "skip", "skipped" or "connect" (see api.py)
+// step: "start", "tell", "answer", "retry", "confirm", "skip", "skipped" or "connect" (see api.py)
 export function doInterviewStep(step, details = {}) {
   return request(`/api/interview/${step}`, "POST", details);
 }

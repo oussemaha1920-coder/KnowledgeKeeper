@@ -43,7 +43,7 @@ function useQuestionsLeft(user) {
     if (mode === "example") setLeft(user.interview.questions.length - loadInterview(user.id).number);
     if (mode !== "live") return;
     loadLiveInterview()
-      .then((interview) => setLeft(interview.phase === "start" ? null : interview.left))
+      .then((interview) => setLeft(interview.total === 0 ? null : interview.left))
       .catch(() => setLeft(null));
   }, [mode, user]);
 

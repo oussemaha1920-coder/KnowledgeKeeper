@@ -176,7 +176,8 @@ def find_discussed(expert):
     for file in sorted(knowledge.INTERVIEWS.glob("*.json")):
         interview = json.loads(file.read_text(encoding="utf-8"))
         if interview["expert"].lower() == expert.lower():
-            questions += [answer["question"] for answer in interview["answers"]]
+            # A topic that the expert started has no question (see talks.py)
+            questions += [answer["question"] for answer in interview["answers"] if answer["question"]]
     return questions
 
 

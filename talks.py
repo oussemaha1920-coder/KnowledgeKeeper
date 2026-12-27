@@ -20,6 +20,9 @@ from validity import get_status, load
 
 MAX_LENGTH = 4_000  # characters of one answer
 
+# The expert can also tell something that the AI did not ask about. For the AI, it looks like a question.
+OWN_QUESTION = "What should your colleagues know? Tell it like you would tell it to a new colleague."
+
 TABLE = """
 CREATE TABLE IF NOT EXISTS interviews (
     user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
@@ -55,7 +58,9 @@ def save_talk(user, talk):
 
 
 def get_current(talk):
-    """The first question that is still open, or None."""
+    """The topic that the expert started, or the first question that is still open, or None."""
+    if talk.get("own"):
+        return talk["own"]
     return next((question for question in talk["plan"] if question["state"] == "open"), None)
 
 
@@ -70,7 +75,7 @@ def get_phase(talk):
     if not talk:
         return "start"
     if not get_current(talk):
-        return "finished"
+        return "finished" if talk["plan"] or talk.get("planned") else "start"
     if talk["facts"]:
         return "checking"
     # The last word is from the expert, but there is no reaction: something went wrong
@@ -106,7 +111,7 @@ def save_answer(user, question, facts):
         content = load_my_files(user).get(file) or {
             "expert": accounts.GUESTS[user["guest"]], "user_id": user["id"],
             "date": date.today().isoformat(), "answers": []}
-        content["answers"].append({"question": question["question"], "gaps": question["gaps"], "facts": facts})
+        content["answers"].append({"question": "" if question.get("own") else question["question"], "gaps": question["gaps"], "facts": facts})
         write(file, content)
 
 
@@ -149,12 +154,14 @@ def show(user):
     talk = load_talk(user)
     phase = busy.get(user["id"]) or get_phase(talk)
     question = get_current(talk) if talk else None
+    own = bool(question and question.get("own"))
     plan = talk["plan"] if talk else []
     return {
         "phase": phase,
         "role": talk["role"] if talk else "",
         "gaps": len(interview.find_gaps(load(), accounts.GUESTS[user["guest"]])) if phase in ("start", "finished") else 0,
-        "number": plan.index(question) + 1 if question else len(plan),
+        "own": own,  # did the expert start this topic?
+        "number": plan.index(question) + 1 if question and not own else len(plan),
         "total": len(plan),
         "lastState": talk.get("last", "") if talk else "",  # what happened to the question before this one
         "skipped": sum(q["state"] == "skipped" for q in plan),
@@ -198,11 +205,18 @@ def load_in_phase(user, *phases):
 
 
 def finish(user, talk, state, facts=None):
+    """Ends a question. Without facts (None) it stays open, with an empty list the expert does not know it."""
     question = get_current(talk)
-    if facts is not None:
+    own = question.get("own")
+    if facts or (facts is not None and not own):
         save_answer(user, question, facts)
-    question["state"] = talk["last"] = state
-    go_on(talk)
+    if own:
+        talk["own"] = None
+        talk["last"] = "nothing" if state == "unknown" else state
+        talk.update(talk.pop("paused"))  # back to the question from before
+    else:
+        question["state"] = talk["last"] = state
+        go_on(talk)
     save_talk(user, talk)
 
 
@@ -214,7 +228,23 @@ def start(user, role):
         plan = interview.make_plan(facts, interview.find_gaps(facts, expert), expert)
         plan += interview.make_open_questions(facts, expert, role)
         plan.sort(key=lambda question: interview.LEVELS.index(question["importance"]))
-        talk = {"role": role, "plan": [{**question, "state": "open"} for question in plan]}
+        talk = {"role": role, "planned": True, "plan": [{**question, "state": "open"} for question in plan]}
+        go_on(talk)
+        save_talk(user, talk)
+
+
+def tell(user):
+    """The expert wants to tell something that nobody asked. This step is free."""
+    with working(user, "thinking"):
+        talk = load_in_phase(user, "start", "answering", "finished")
+        if not talk:
+            talk = {"role": "", "planned": False, "plan": []}
+            go_on(talk)
+        if talk.get("own"):
+            raise TalkError("wrong_step")
+        # The question that was open waits until the expert is finished
+        talk["paused"] = {key: talk[key] for key in ("dialog", "facts", "follow_ups")}
+        talk["own"] = {"question": OWN_QUESTION, "importance": "high", "gaps": [], "own": True}
         go_on(talk)
         save_talk(user, talk)
 

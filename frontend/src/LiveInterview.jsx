@@ -127,6 +127,26 @@ function CheckCard({ facts, onSave, onCorrect, onReject }) {
   );
 }
 
+// Experts also know things that the AI would never ask about
+function OwnTopicCard({ onTell }) {
+  const { t } = useLanguage();
+
+  return (
+    <section className="card own-topic">
+      <h2>{t("Möchten Sie selbst etwas erzählen?", "Do you want to tell something yourself?")}</h2>
+      <p>
+        {t(
+          "Zum Beispiel einen Trick, eine Warnung oder einen besonderen Kunden. Danach geht es hier weiter.",
+          "For example a trick, a warning or a special customer. After that, you continue here."
+        )}
+      </p>
+      <button className="button button-light" onClick={onTell}>
+        {t("Eigenes Thema erzählen", "Tell my own topic")}
+      </button>
+    </section>
+  );
+}
+
 const WHY = {
   contradiction: { de: "Das widerspricht sich:", en: "This is a contradiction:" },
   undecided: { de: "Das ist noch nicht entschieden:", en: "This is not decided yet:" },
@@ -248,7 +268,7 @@ export default function LiveInterview() {
 
   if (!interview) return <main className="interview" />;
 
-  const { phase, question, facts, saved } = interview;
+  const { phase, question, own, facts, saved } = interview;
   const isWaiting = Boolean(working) || isRunning;
   const inQuestion = Boolean(question) && phase !== "preparing";
   const messages = [...interview.messages, ...(sent ? [{ from: "Expert", text: sent }] : [])];
@@ -261,7 +281,9 @@ export default function LiveInterview() {
           <h1>Interview</h1>
           {inQuestion && (
             <p>
-              {t("Frage", "Question")} {interview.number} {t("von", "of")} {interview.total}
+              {own
+                ? t("Ihr eigenes Thema", "Your own topic")
+                : `${t("Frage", "Question")} ${interview.number} ${t("von", "of")} ${interview.total}`}
             </p>
           )}
         </div>
@@ -292,7 +314,12 @@ export default function LiveInterview() {
                 </Message>
               ) : (
                 <Message key={index} from={from === "Expert" ? "me" : "ai"}>
-                  {text}
+                  {own && index === 0
+                    ? t(
+                        "Was sollten Ihre Kollegen wissen? Erzählen Sie es so, wie Sie es jemandem erklären, der neu ist.",
+                        "What should your colleagues know? Tell it like you would explain it to somebody new."
+                      )
+                    : text}
                 </Message>
               )
             )}
@@ -319,18 +346,22 @@ export default function LiveInterview() {
               {t("Noch einmal versuchen", "Try again")}
             </button>
             <button className="button button-light" onClick={() => step("skip")}>
-              {t("Frage überspringen", "Skip this question")}
+              {own ? t("Abbrechen", "Cancel") : t("Frage überspringen", "Skip this question")}
             </button>
           </div>
         )}
 
         {canAnswer && (
           <AnswerForm
-            key={`${interview.number}-${messages.length}-${correcting}-${draft}`} // a new form for every answer
+            key={`${interview.number}-${own}-${messages.length}-${correcting}-${draft}`} // a new form for every answer
             draft={draft}
             onSend={(text) => step("answer", { text }, text)}
             onSkip={correcting ? () => setCorrecting(false) : () => step("skip")}
-            skipLabel={correcting && t("Doch nicht korrigieren", "Do not correct it")}
+            skipLabel={
+              correcting
+                ? t("Doch nicht korrigieren", "Do not correct it")
+                : own && t("Abbrechen", "Cancel")
+            }
           />
         )}
 
@@ -377,7 +408,18 @@ export default function LiveInterview() {
             )}
           </p>
         )}
-        {inQuestion && <WhyCard why={question.why} />}
+        {!isWaiting && interview.lastState === "nothing" && messages.length <= 1 && (
+          <p className="small" role="status">
+            {t(
+              "Nichts gespeichert: Darin war kein Wissen für die Arbeit.",
+              "Nothing saved: there was no knowledge for the work in it."
+            )}
+          </p>
+        )}
+        {inQuestion && !own && <WhyCard why={question.why} />}
+        {!isWaiting && !own && ["start", "answering", "finished"].includes(phase) && (
+          <OwnTopicCard onTell={() => step("tell")} />
+        )}
         {saved.length > 0 && (
           <SavedCard
             saved={saved}

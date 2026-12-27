@@ -928,6 +928,11 @@ button:active:not(:disabled), a.button:active {
   flex: 1 1 140px;
 }
 
+.own-topic .button {
+  justify-self: start;
+  margin-top: 4px;
+}
+
 .facts small {
   display: grid;
   gap: 2px;

@@ -279,6 +279,11 @@ def start_interview(data: Role, user: dict = Depends(get_user)):
     return do(talks.start, user, data.role.strip())
 
 
+@app.post("/api/interview/tell")
+def tell_own_topic(user: dict = Depends(get_user)):
+    return do(talks.tell, user)
+
+
 @app.post("/api/interview/answer")
 def answer_interview(data: Answer, user: dict = Depends(get_user)):
     return do(talks.answer, user, data.text.strip())
