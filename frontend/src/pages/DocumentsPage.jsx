@@ -2,17 +2,17 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FileText, Search, Upload } from "lucide-react";
-import { areas, findings, users } from "../data.js";
-import { formatDay, today } from "../dates.js";
+import { areas } from "../data.js";
+import { formatDay } from "../dates.js";
+import { PROBLEMS, STATES } from "../documentTexts.js";
 import { useLanguage } from "../language.jsx";
-import { addDocuments, loadDocuments, restoreDocument } from "../memory.js";
-import { getAllRules } from "../rules.js";
+import { TYPES, useDocuments } from "../useDocuments.js";
 
-const TYPES = [".pdf", ".docx", ".pptx", ".eml", ".txt", ".md"]; // reader.py can read these
 const ALL = "all";
 const PAGE_SIZE = 10; // a company has hundreds of documents, so we show them in portions
+const FIRST_FINDINGS = 5;
 
-function UploadArea({ onFiles }) {
+function UploadArea({ live, onFiles }) {
   const { t } = useLanguage();
   const [dragging, setDragging] = useState(false);
 
@@ -45,6 +45,14 @@ function UploadArea({ onFiles }) {
         />
       </label>
       <p>{t("PDF, Word, PowerPoint, E-Mail oder Text", "PDF, Word, PowerPoint, email or text")}</p>
+      {live && (
+        <p className="small">
+          {t(
+            "Alle sehen die Regeln daraus. Bitte nichts Privates hochladen. Kosten: etwa 1 bis 3 Cent pro Datei.",
+            "Everybody sees its rules, so please upload nothing private. Cost: about 1 to 3 cents per file."
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -78,11 +86,11 @@ function WhatHappens() {
   );
 }
 
-function DocumentRow({ document, rules }) {
+function DocumentRow({ document }) {
   const { language, t } = useLanguage();
   const area = areas.find((item) => item.id === document.area);
-  const mine = rules.filter((rule) => rule.document?.id === document.id);
-  const old = mine.filter((rule) => rule.status === "historical").length;
+  const count = document.rules.length;
+  const old = document.rules.filter((rule) => rule.status === "historical").length;
 
   return (
     <li>
@@ -94,11 +102,11 @@ function DocumentRow({ document, rules }) {
             {t(area.name)}, {document.type}, {formatDay(document.date, language)}
           </span>
         </div>
-        {document.isNew ? (
-          <span className="status status-changed">{t("Wartet", "Waiting")}</span>
+        {document.state !== "ready" ? (
+          <span className={`status status-${document.state}`}>{t(STATES[document.state])}</span>
         ) : (
           <span className="rule-count">
-            {t(`${mine.length} ${mine.length === 1 ? "Regel" : "Regeln"}`, `${mine.length} ${mine.length === 1 ? "rule" : "rules"}`)}
+            {t(`${count} ${count === 1 ? "Regel" : "Regeln"}`, `${count} ${count === 1 ? "rule" : "rules"}`)}
             {old > 0 && t(`, ${old} historisch`, `, ${old} historical`)}
           </span>
         )}
@@ -107,25 +115,84 @@ function DocumentRow({ document, rules }) {
   );
 }
 
+function ExampleFinding({ finding }) {
+  const { t } = useLanguage();
+  const { title, text, question } = finding;
+
+  return (
+    <Link to={question ? "/wissen" : "/interview"} state={question && { question }}>
+      <strong>{t(title)}</strong>
+      <span>{t(text)}</span>
+      <span className="link">{question ? t("Ansehen", "Have a look") : t("Zum Interview", "Go to the interview")}</span>
+    </Link>
+  );
+}
+
+const FINDINGS = {
+  contradiction: { de: "Zwei Regeln widersprechen sich", en: "Two rules contradict each other" },
+  changed: { de: "Eine Regel hat sich geändert", en: "A rule has changed" },
+  unclear: { de: "Etwas ist unklar", en: "Something is unclear" },
+};
+
+function LiveFinding({ finding }) {
+  const { t } = useLanguage();
+  const { kind, text, other, source, other_source: otherSource } = finding;
+  const interview = t("Interview", "Interview");
+
+  return (
+    <div className="finding">
+      <strong>{t(FINDINGS[kind])}</strong>
+      <span>
+        {kind === "changed" && t("Neu: ", "New: ")}
+        {text}
+      </span>
+      {other && (
+        <span>
+          {kind === "changed" && t("Vorher: ", "Before: ")}
+          {other}
+        </span>
+      )}
+      <small>{[...new Set([source || interview, other && (otherSource || interview)])].filter(Boolean).join(", ")}</small>
+    </div>
+  );
+}
+
+function Findings({ live, findings }) {
+  const { t } = useLanguage();
+  const [all, setAll] = useState(false);
+  const Finding = live ? LiveFinding : ExampleFinding;
+
+  return (
+    <section className="card findings documents-right">
+      <h2>{t("Das hat die KI gefunden", "What the AI found")}</h2>
+      {(all ? findings : findings.slice(0, FIRST_FINDINGS)).map((finding, index) => (
+        <Finding key={index} finding={finding} />
+      ))}
+      {!all && findings.length > FIRST_FINDINGS && (
+        <button className="button button-light" onClick={() => setAll(true)}>
+          {t(`Mehr anzeigen (${findings.length - FIRST_FINDINGS})`, `Show more (${findings.length - FIRST_FINDINGS})`)}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export default function DocumentsPage({ user }) {
   const { t } = useLanguage();
   const { state } = useLocation(); // after deleting: { deleted: the document }
-  const [documents, setDocuments] = useState(loadDocuments);
+  const { live, documents: loaded, findings, upload, restore } = useDocuments(user);
   const [deleted, setDeleted] = useState(state?.deleted);
-  const [refused, setRefused] = useState([]); // names of files that the AI cannot read
+  const [problems, setProblems] = useState([]); // files that did not work: { name, code }
+  const [sending, setSending] = useState(false);
   const [search, setSearch] = useState("");
   const [area, setArea] = useState(ALL);
   const [order, setOrder] = useState("newest");
   const [limit, setLimit] = useState(PAGE_SIZE);
-
-  const rules = getAllRules();
-  const ids = documents.map((document) => document.id);
-  const visibleFindings = findings.filter((finding) => finding.documentIds.every((id) => ids.includes(id)));
+  const documents = loaded || [];
 
   // The words can be in the name or in the name of the person
   function matchesSearch(document) {
-    const owner = users.find((person) => person.id === document.ownerId);
-    return `${t(document.name)} ${document.type} ${owner.name}`.toLowerCase().includes(search.trim().toLowerCase());
+    return `${t(document.name)} ${document.type} ${document.ownerName}`.toLowerCase().includes(search.trim().toLowerCase());
   }
 
   const found = documents.filter(matchesSearch);
@@ -133,29 +200,17 @@ export default function DocumentsPage({ user }) {
     .filter((document) => area === ALL || document.area === area)
     .sort((a, b) => (order === "name" ? t(a.name).localeCompare(t(b.name)) : b.date.localeCompare(a.date)));
 
-  // For now we only remember the names. In step 3 the files go to api.py and are really read.
-  function handleFiles(files) {
-    const canRead = (file) => TYPES.some((type) => file.name.toLowerCase().endsWith(type));
-    addDocuments(
-      files.filter(canRead).map((file) => ({
-        id: crypto.randomUUID(),
-        name: file.name,
-        type: file.name.split(".").pop().toUpperCase(),
-        area: area === ALL ? "unsorted" : area, // the area that is open now
-        date: today,
-        ownerId: user.id,
-        questions: 0,
-        modules: [],
-        isNew: true,
-      }))
-    );
-    setDocuments(loadDocuments());
-    setRefused(files.filter((file) => !canRead(file)).map((file) => file.name));
+  async function handleFiles(files) {
+    setProblems([]);
+    setDeleted(null);
+    setSending(true);
+    // The area that is open now. "unsorted" means: the AI chooses one.
+    setProblems(await upload(files, area === ALL ? "unsorted" : area));
+    setSending(false);
   }
 
-  function undo() {
-    restoreDocument(deleted.id);
-    setDocuments(loadDocuments());
+  async function undo() {
+    await restore(deleted.id);
     setDeleted(null);
   }
 
@@ -164,7 +219,7 @@ export default function DocumentsPage({ user }) {
       <h1>{t("Dokumente", "Documents")}</h1>
 
       <div className="documents-top">
-        <UploadArea onFiles={handleFiles} />
+        <UploadArea live={live} onFiles={handleFiles} />
         <WhatHappens />
       </div>
 
@@ -174,17 +229,20 @@ export default function DocumentsPage({ user }) {
             <p>
               {t("Gelöscht:", "Deleted:")} {t(deleted.name)}
             </p>
-            <button className="button button-light" onClick={undo}>
-              {t("Rückgängig machen", "Undo")}
-            </button>
+            {!live && (
+              <button className="button button-light" onClick={undo}>
+                {t("Rückgängig machen", "Undo")}
+              </button>
+            )}
           </div>
         )}
-        {refused.length > 0 && (
-          <p className="problem">
-            {t("Dieses Format kann die KI nicht lesen:", "The AI cannot read this format:")} {refused.join(", ")}
+        {sending && <p>{t("Wird hochgeladen …", "Uploading …")}</p>}
+        {problems.map(({ name, code }) => (
+          <p key={name} className="warning">
+            <strong>{name}:</strong> {t(PROBLEMS[code] || PROBLEMS.offline)}
           </p>
-        )}
-        {documents.some((document) => document.isNew) && (
+        ))}
+        {documents.some((document) => document.state === "draft") && (
           <p className="small">
             {t(
               "Entwurf: Neue Dateien werden noch nicht gelesen und bleiben auf Ihrem Gerät.",
@@ -214,6 +272,7 @@ export default function DocumentsPage({ user }) {
           <div className="chips" role="group" aria-label={t("Bereich", "Area")}>
             {[{ id: ALL, name: { de: "Alle", en: "All" } }, ...areas].map((item) => {
               const count = found.filter((document) => item.id === ALL || document.area === item.id).length;
+              if (count === 0 && item.id !== ALL && item.id !== area) return null; // hide empty areas
               return (
                 <button key={item.id} className="chip" aria-pressed={item.id === area} onClick={() => setArea(item.id)}>
                   {t(item.name)} <span>{count}</span>
@@ -222,10 +281,10 @@ export default function DocumentsPage({ user }) {
             })}
           </div>
 
-          {shown.length === 0 && <p className="empty">{t("Kein Dokument gefunden.", "No document found.")}</p>}
+          {loaded && shown.length === 0 && <p className="empty">{t("Kein Dokument gefunden.", "No document found.")}</p>}
           <ul className="document-list">
             {shown.slice(0, limit).map((document) => (
-              <DocumentRow key={document.id} document={document} rules={rules} />
+              <DocumentRow key={document.id} document={document} />
             ))}
           </ul>
           {shown.length > limit && (
@@ -235,18 +294,7 @@ export default function DocumentsPage({ user }) {
           )}
         </section>
 
-        {visibleFindings.length > 0 && (
-          <section className="card findings documents-right">
-            <h2>{t("Das hat die KI gefunden", "What the AI found")}</h2>
-            {visibleFindings.map(({ title, text, question }) => (
-              <Link key={title.de} to={question ? "/wissen" : "/interview"} state={question && { question }}>
-                <strong>{t(title)}</strong>
-                <span>{t(text)}</span>
-                <span className="link">{question ? t("Ansehen", "Have a look") : t("Zum Interview", "Go to the interview")}</span>
-              </Link>
-            ))}
-          </section>
-        )}
+        {findings.length > 0 && <Findings live={live} findings={findings} />}
       </div>
     </main>
   );

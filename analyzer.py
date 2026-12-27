@@ -8,7 +8,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-from ai import MODEL, ask_ai
+from ai import MODEL, TooLongError, ask_ai
 from reader import FOLDER, read_file
 
 RESULTS = Path(__file__).parent / "results"
@@ -106,6 +106,16 @@ def split_into_parts(sections):
     return parts
 
 
+def cut_in_two(part):
+    """Cuts a part in the middle, at the end of a line. Both halves know their location, e.g. [[Page 3]]."""
+    middle = part.find("\n", len(part) // 2) + 1 or len(part) // 2
+    first, second = part[:middle], part[middle:]
+    if not second.startswith("[["):
+        marker = re.findall(r"^\[\[.+?\]\]$", first, flags=re.MULTILINE)[-1]
+        second = f"{marker}\n{second}"
+    return [first, second]
+
+
 def simplify(text):
     """Removes spaces and upper case, so that small PDF errors do not matter."""
     return re.sub(r"\s+", "", text).lower()
@@ -161,10 +171,18 @@ def analyze(path, known_topics):
     result = {"document": path.name, "topics": [], "terms": [], "facts": [], "relationships": [],
               "open_questions": []}
     document_dates = []
-    for part in parts:
+    waiting = list(parts)
+    while waiting:
+        part = waiting.pop(0)
         prompt = PROMPT.format(criteria=", ".join(CRITERIA) or "none",
                                known_topics="; ".join(known_topics) or "none", text=part)
-        answer = json.loads(ask_ai(prompt, schema=SCHEMA))
+        try:
+            answer = json.loads(ask_ai(prompt, schema=SCHEMA))
+        except TooLongError:
+            if len(part) < 2_000:
+                raise
+            waiting = cut_in_two(part) + waiting  # very full pages: try again with half of the text
+            continue
         answer["facts"] = check_facts(answer["facts"], part)
         remember_topics(answer["facts"], known_topics)
         document_dates.append(check_date(answer["document_valid_from"]))

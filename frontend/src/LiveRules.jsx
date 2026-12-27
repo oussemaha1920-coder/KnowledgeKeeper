@@ -1,15 +1,14 @@
 // All rules of the real database: valid today, historical, later or not decided. This is free.
 import { useState } from "react";
 import { useBackend } from "./backend.jsx";
-import { formatPeriod } from "./dates.js";
 import { useLanguage } from "./language.jsx";
+import LiveRule from "./LiveRule.jsx";
 import { STATUS } from "./rules.js";
-import { getSourceName } from "./Sources.jsx";
 
 const ALL = "";
 
 export default function LiveRules() {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const { rules } = useBackend();
   const [status, setStatus] = useState("valid");
   const [topic, setTopic] = useState(ALL);
@@ -41,29 +40,7 @@ export default function LiveRules() {
       {shown.length === 0 && <p className="empty">{t("Hier gibt es keine Regeln.", "There are no rules here.")}</p>}
       <ul className="rules live-rules">
         {shown.map((rule) => (
-          <li key={rule.id}>
-            <details>
-              <summary>
-                <span>{rule.topic}</span>
-                <strong>{rule.text}</strong>
-                <small>
-                  {rule.status === "open" ? t("Nur ein Vorschlag", "Only a suggestion") : formatPeriod(rule, language)}
-                  {rule.onlyFor.length > 0 && `, ${t("nur für", "only for")} ${rule.onlyFor.join(", ")}`}
-                </small>
-              </summary>
-              <div className="rule-details">
-                {rule.reason && (
-                  <p>
-                    {t("Warum:", "Why:")} {rule.reason}
-                  </p>
-                )}
-                {rule.quote && <p>{t(`„${rule.quote}“`, `“${rule.quote}”`)}</p>}
-                <p>
-                  {t("Quelle:", "Source:")} {getSourceName(rule, language)}
-                </p>
-              </div>
-            </details>
-          </li>
+          <LiveRule key={rule.id} rule={rule} />
         ))}
       </ul>
     </section>

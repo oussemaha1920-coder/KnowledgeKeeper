@@ -3,6 +3,7 @@
 # This file never uses the AI, so it is free.
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -21,8 +22,14 @@ EVERYONE = {"", "all", "everyone", "everybody", "all employees", "all colleagues
 def is_everyone(group):
     return group.strip().lower() in EVERYONE
 
+
+def is_interview(fact):
+    """The source of an interview is stored as "Interview <name>, <day>"."""
+    return fact["document"].startswith("Interview ") and bool(re.fullmatch(r"\d{4}-\d\d-\d\d", fact["location"]))
+
 # One table for each kind of knowledge
 TABLES = """
+BEGIN;
 DROP TABLE IF EXISTS sections;
 DROP TABLE IF EXISTS facts;
 DROP TABLE IF EXISTS terms;
@@ -101,7 +108,10 @@ def store_interviews(db):
 
 
 def build():
-    """Builds the database from zero, so deleted documents disappear from it too."""
+    """Builds the database from zero, so deleted documents disappear from it too.
+
+    BEGIN in TABLES and commit() at the end mean: the website sees the old version
+    until the new one is complete."""
     db = connect()
     db.executescript(TABLES)
     documents = []

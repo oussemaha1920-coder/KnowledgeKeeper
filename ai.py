@@ -13,6 +13,10 @@ SMART_MODEL = "claude-sonnet-5-6"  # better at reasoning: comparing facts
 # Dollars per 1 million tokens (input, output). Haiku: for prompts up to 100,000 tokens
 PRICES = {MODEL: (0.10, 0.50), SMART_MODEL: (2.00, 10.00)}
 
+class TooLongError(RuntimeError):
+    """The AI had more to say than max_tokens allows."""
+
+
 load_dotenv(Path(__file__).parent / ".env")
 
 
@@ -41,7 +45,7 @@ def ask_ai(prompt, schema=None, model=MODEL, max_tokens=16000):
     print(f"[AI] {model}: {usage.input_tokens} tokens in, {usage.output_tokens} tokens out, ${cost:.6f}")
 
     if response.stop_reason == "max_tokens":
-        raise RuntimeError("The answer was too long and got cut off.")
+        raise TooLongError("The answer was too long and got cut off.")
     return "".join(block.text for block in response.content if block.type == "text")
 
 

@@ -5,12 +5,10 @@
 import json
 from datetime import date
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-
 import knowledge
 from ai import SMART_MODEL, ask_ai
 from analyzer import TEXT, make_list, make_object
+from similar import best_matches
 from training import find_numbers
 from validity import get_status, load
 
@@ -61,18 +59,6 @@ NUMBERS = make_list({"type": "integer"})
 SCHEMA = make_object(found={"type": "boolean"}, answer=TEXT, missing=TEXT, facts=NUMBERS, texts=NUMBERS)
 
 
-def best_matches(question, items, texts, limit):
-    """Sorts the items by similarity to the question and keeps the best ones."""
-    if len(items) <= limit:
-        return items
-    # Groups of letters instead of whole words, so that similar words also match
-    vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
-    matrix = vectorizer.fit_transform(texts)
-    scores = cosine_similarity(vectorizer.transform([question]), matrix)[0]
-    order = sorted(range(len(items)), key=lambda n: scores[n], reverse=True)
-    return [items[n] for n in order[:limit]]
-
-
 def describe(fact, today):
     """Writes one fact as a line for the AI."""
     start, end = fact["valid_from"] or "unknown", fact["ends"] or "open"
@@ -101,10 +87,12 @@ def load_sections(question):
     return chosen
 
 
-def answer_question(question, history=()):
-    """Returns a dictionary with the answer, the sources and the warnings."""
+def answer_question(question, history=(), all_facts=None):
+    """Returns a dictionary with the answer, the sources and the warnings.
+
+    all_facts: only if they are already loaded."""
     today = date.today().isoformat()
-    all_facts = load()
+    all_facts = all_facts or load()
     facts = best_matches(question, all_facts, [f"{f['topic']} {f['statement']}" for f in all_facts], MAX_FACTS)
     sections = load_sections(question)
 

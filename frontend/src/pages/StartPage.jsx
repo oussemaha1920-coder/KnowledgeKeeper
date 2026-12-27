@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useBackend } from "../backend.jsx";
 import { useLanguage } from "../language.jsx";
-import { countPassed, loadDocuments, loadInterview } from "../memory.js";
+import { countPassed, loadInterview } from "../memory.js";
 import { openWorld } from "../openWorld.js";
 import { getAllRules } from "../rules.js";
 import {
@@ -14,6 +14,7 @@ import {
   OverviewPicture,
 } from "../TilePictures.jsx";
 import { modules } from "../training.js";
+import { useDocuments } from "../useDocuments.js";
 import { useHistory } from "../useHistory.js";
 
 let alreadySeen = false; // the tiles only fly in the first time, not after every click on "Start"
@@ -39,7 +40,7 @@ export default function StartPage({ user }) {
   const questionsLeft = user.interview.questions.length - loadInterview(user.id).number;
   const validRules = (mode === "live" ? rules : getAllRules()).filter((rule) => rule.status === "valid").length;
   const passed = countPassed(user, user.learning.level);
-  const documentCount = loadDocuments().length;
+  const { documents } = useDocuments(user);
   const { history } = useHistory(user);
 
   useEffect(() => {
@@ -103,7 +104,12 @@ export default function StartPage({ user }) {
             "Laden Sie Dateien hoch. Die KI macht daraus Regeln, Fragen und Training.",
             "Upload files. The AI turns them into rules, questions and training."
           )}
-          info={t(`${documentCount} Dokumente`, `${documentCount} documents`)}
+          info={
+            documents &&
+            (documents.length === 1
+              ? t("1 Dokument", "1 document")
+              : t(`${documents.length} Dokumente`, `${documents.length} documents`))
+          }
         >
           <DocumentsPicture />
         </Tile>

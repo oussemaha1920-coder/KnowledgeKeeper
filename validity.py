@@ -4,13 +4,18 @@
 
 from datetime import date, datetime, timedelta
 
-from knowledge import is_everyone
-from linker import load_facts, load_links
+from knowledge import is_everyone, is_interview
+from linker import find_new, load_facts, load_links
 
 
 def load():
-    """Loads all facts and calculates on which day each one ends."""
+    """Loads all facts and calculates on which day each one ends.
+
+    A fact only counts after linker.py compared it with the others. Before that,
+    we do not know if it replaces an old rule."""
     facts = load_facts()
+    new = {f["id"] for f in find_new(facts)}
+    facts = [f for f in facts if f["id"] not in new]
     links, groups = load_links(facts)
     by_id = {f["id"]: f for f in facts}
 
@@ -21,10 +26,13 @@ def load():
         fact["ends"] = fact["valid_until"]
         fact["pauses"], fact["exception_to"], fact["contradicts"] = [], set(), set()
         fact["only_confirms"], fact["outdated"] = False, []
+        fact["replaces"] = set()  # the older versions of this fact
         fact["corrected_on"] = ""  # day of the interview in which an expert corrected this fact
 
     for a, kind, b in links:
         new, old = by_id[a], by_id[b]
+        if kind == "replaces":
+            new["replaces"].add(b)
         if kind == "replaces" and new["valid_until"]:
             # A temporary fact only pauses the old one
             old["pauses"].append((new["valid_from"], new["valid_until"]))
@@ -34,8 +42,7 @@ def load():
             old["ends"] = min(day_before, old["ends"] or day_before)
             if new["date_source"] == "interview":
                 old["corrected_on"] = new["valid_from"]
-            is_document = not old["document"].startswith("Interview")
-            if is_document and (not old["valid_from"] or new["document"].startswith("Interview")):
+            if not is_interview(old) and (not old["valid_from"] or is_interview(new)):
                 # This document still contains the old version and should be corrected
                 new["outdated"].append(old)
         elif kind == "exception":
@@ -121,6 +128,8 @@ def ask_groups(facts):
 
 
 if __name__ == "__main__":
+    if find_new(load_facts()):
+        print("There are new facts that nobody compared yet. Run linker.py first to see them.")
     facts = load()
     statements = {f["id"]: f["statement"] for f in facts}
     day = ask_day()

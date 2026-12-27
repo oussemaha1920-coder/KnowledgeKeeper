@@ -4,22 +4,25 @@
 
 import hashlib
 import json
-import re
 import secrets
 import sqlite3
 from datetime import date
 
 import uvicorn
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import accounts
+import documents
 from ask import answer_question
-from linker import load_facts, load_links
+from knowledge import is_interview
 from validity import get_status, load
 
 app = FastAPI(title="KnowledgeKeeper")
 accounts.prepare()
+documents.prepare()
 
 
 class Question(BaseModel):
@@ -30,6 +33,10 @@ class Question(BaseModel):
 
 class Guest(BaseModel):
     guest: int = Field(ge=1, le=2)
+
+
+class Area(BaseModel):
+    area: str
 
 
 def problem(code, error, status):
@@ -44,11 +51,6 @@ def load_all_facts():
     except (FileNotFoundError, sqlite3.OperationalError) as error:
         # The knowledge base does not exist yet, or linker.py must run again
         raise problem("not_ready", error, 503)
-
-
-def is_interview(fact):
-    """The source of an interview is stored as "Interview <name>, <day>"."""
-    return fact["document"].startswith("Interview ") and re.fullmatch(r"\d{4}-\d\d-\d\d", fact["location"])
 
 
 def describe_rule(fact):
@@ -82,8 +84,7 @@ def describe_rule(fact):
 
 def find_versions(facts, number):
     """Finds the older and newer versions of one fact, so the website can show how it changed."""
-    links, _ = load_links(load_facts())
-    pairs = [(a, b) for a, kind, b in links if kind == "replaces"]
+    pairs = [(f["id"], old) for f in facts for old in f["replaces"]]
     found, size = {number}, 0
     while len(found) > size:  # repeat until nothing new is found
         size = len(found)
@@ -93,10 +94,10 @@ def find_versions(facts, number):
     return sorted((f for f in facts if f["id"] in found), key=lambda f: f["valid_from"])
 
 
-def get_all_rules():
+def get_all_rules(facts):
     """Returns all rules and their version. The version changes when a rule changes,
     so we know when a saved answer may be old."""
-    rules = [describe_rule(f) for f in load_all_facts() if not f["only_confirms"]]
+    rules = [describe_rule(f) for f in facts if not f["only_confirms"]]
     return rules, hashlib.sha256(json.dumps(rules).encode()).hexdigest()[:12]
 
 
@@ -146,7 +147,7 @@ def logout(response: Response, session: str = Cookie("")):
 @app.get("/api/rules")
 def get_rules():
     """All rules for the page "Knowledge". This never uses the AI, so it is free."""
-    return {"rules": get_all_rules()[0]}
+    return {"rules": get_all_rules(load_all_facts())[0]}
 
 
 # ---------- Private: the questions of one person ----------
@@ -156,12 +157,12 @@ def ask(data: Question, user: dict = Depends(get_user)):
     """Answers one question. A saved answer is free, a new one costs about 1 to 2 cents."""
     question = data.question.strip()
     facts = load_all_facts()
-    version = get_all_rules()[1]
+    version = get_all_rules(facts)[1]
     saved = accounts.find_answer(user["id"], question, version)
     if saved or data.only_saved:
         return saved
     try:
-        result = answer_question(question)
+        result = answer_question(question, all_facts=facts)
     except Exception as error:
         raise problem("ai_failed", error, 502)
 
@@ -194,6 +195,49 @@ def delete_question(question_id: int, user: dict = Depends(get_user)):
 @app.delete("/api/questions")
 def delete_all_questions(user: dict = Depends(get_user)):
     accounts.delete_all_questions(user["id"])
+    return {}
+
+
+# ---------- Shared: the documents ----------
+
+@app.exception_handler(documents.DocumentError)
+def show_document_error(request: Request, error: documents.DocumentError):
+    """If a function in documents.py refuses something, the website gets the short code."""
+    return JSONResponse({"detail": str(error)}, status_code=400)
+
+
+@app.get("/api/documents")
+def get_documents(user: dict = Depends(get_user)):
+    return {"documents": documents.list_all(user["id"]), "findings": documents.list_findings()}
+
+
+@app.post("/api/documents")
+async def add_document(name: str, request: Request, area: str = "unsorted", user: dict = Depends(get_user)):
+    """The website sends one file. Reading and comparing it costs about 1 to 3 cents."""
+    content = bytearray()
+    async for piece in request.stream():
+        content += piece
+        if len(content) > documents.MAX_BYTES:  # stop before the whole file is in the memory
+            raise documents.DocumentError("too_big")
+    await run_in_threadpool(documents.add, user["id"], name, area, content)
+    return {}
+
+
+@app.post("/api/documents/{document_id}/read")
+def read_document(document_id: int, user: dict = Depends(get_user)):
+    documents.read_again(document_id)
+    return {}
+
+
+@app.put("/api/documents/{document_id}")
+def change_document(document_id: int, data: Area, user: dict = Depends(get_user)):
+    documents.change_area(document_id, data.area)
+    return {}
+
+
+@app.delete("/api/documents/{document_id}")
+def delete_document(document_id: int, user: dict = Depends(get_user)):
+    documents.delete(user["id"], document_id)
     return {}
 
 

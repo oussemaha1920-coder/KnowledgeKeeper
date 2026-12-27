@@ -3,6 +3,7 @@
 
 let accountId = 0; // the number of the signed-in person
 
+// body: an object, or a file
 async function request(address, method = "GET", body) {
   let response;
   let data;
@@ -10,8 +11,11 @@ async function request(address, method = "GET", body) {
     response = await fetch(address, {
       method,
       // Python knows from the secret cookie who we are. X-User only checks that both sides agree.
-      headers: { "Content-Type": "application/json", "X-User": accountId },
-      body: body && JSON.stringify(body),
+      headers: {
+        "Content-Type": body instanceof File ? "application/octet-stream" : "application/json",
+        "X-User": accountId,
+      },
+      body: body instanceof File ? body : body && JSON.stringify(body),
     });
     data = await response.json();
   } catch {
@@ -83,4 +87,26 @@ export function askQuestion(question) {
     );
   }
   return running.get(key);
+}
+
+// ---------- The documents of the company ----------
+
+export function loadDocuments() {
+  return request("/api/documents");
+}
+
+export function uploadDocument(file, area) {
+  return request(`/api/documents?${new URLSearchParams({ name: file.name, area })}`, "POST", file);
+}
+
+export function readDocument(id) {
+  return request(`/api/documents/${id}/read`, "POST");
+}
+
+export function changeArea(id, area) {
+  return request(`/api/documents/${id}`, "PUT", { area });
+}
+
+export function deleteDocument(id) {
+  return request(`/api/documents/${id}`, "DELETE");
 }

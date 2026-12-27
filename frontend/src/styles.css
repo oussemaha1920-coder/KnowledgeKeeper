@@ -730,11 +730,11 @@ button:active:not(:disabled), a.button:active {
   color: var(--navy);
 }
 
-.status-valid, .status-answered {
+.status-valid, .status-answered, .status-reading, .status-comparing {
   background: var(--blue-light);
 }
 
-.status-historical, .status-unknown {
+.status-historical, .status-unknown, .status-new, .status-draft, .status-waiting {
   background: #e0e4ec;
 }
 
@@ -743,7 +743,7 @@ button:active:not(:disabled), a.button:active {
   color: white;
 }
 
-.status.status-open, .status.status-changed {
+.status.status-open, .status.status-changed, .status.status-failed {
   background: #fbe6cf;
   color: #7d4100;
 }
@@ -1569,6 +1569,34 @@ button:active:not(:disabled), a.button:active {
   color: var(--blue-text);
 }
 
+.finding {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+
+.finding small {
+  font-size: 15px;
+  color: var(--grey);
+}
+
+.findings .button {
+  justify-self: start;
+  margin: 0 14px 8px;
+}
+
+.read-box {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 4px 0;
+}
+
+.page-head h1 {
+  overflow-wrap: anywhere;
+}
+
 .page-head, .toolbar, .notice {
   display: flex;
   flex-wrap: wrap;
@@ -1805,6 +1833,11 @@ button:active:not(:disabled), a.button:active {
 
   .rules a {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rule-count {
+    max-width: 86px;
+    text-align: right;
   }
 
   .live-rules summary {
