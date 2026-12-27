@@ -50,6 +50,7 @@ class DocumentError(Exception):
 # ---------- What is happening right now ----------
 
 work = {}                       # name -> "waiting", "reading", "comparing", or "failed"
+INTERVIEWS = None               # stands for "no document, only new rules from interviews"
 waiting_line = queue.Queue()    # the documents that the AI should read
 changing = threading.Lock()     # only one part of the program may change the files at a time
 
@@ -62,6 +63,13 @@ def read_later(name):
     if not is_busy(name):
         work[name] = "waiting"
         waiting_line.put(name)
+
+
+def update_rules_later():
+    """After an interview: the new rules must be compared with the others too. About 1 cent."""
+    if work.get(INTERVIEWS) != "waiting":
+        work[INTERVIEWS] = "waiting"
+        waiting_line.put(INTERVIEWS)
 
 
 def work_forever():
@@ -84,6 +92,9 @@ def process(names):
     analyzer.remember_topics(linker.load_facts(), known_topics)
     done = []
     for name in names:
+        if name is INTERVIEWS:
+            done.append(name)
+            continue
         work[name] = "reading"
         try:
             result = analyzer.analyze(FOLDER / name, known_topics)
@@ -237,6 +248,14 @@ def delete(user_id, document_id):
 
 # ---------- Lists for the website ----------
 
+def get_interview_state():
+    """Can everybody already see the new rules from interviews? Empty = yes."""
+    if work.get(INTERVIEWS):
+        return work[INTERVIEWS]
+    waiting = any(knowledge.is_interview(f) for f in linker.find_new(linker.load_facts()))
+    return "failed" if waiting else ""
+
+
 def list_all(user_id):
     """All documents, with their state and the points that are unclear."""
     find_files()
@@ -272,20 +291,17 @@ def list_findings():
     def is_active(fact):
         return get_status(fact, today) in ("valid", "no date", "future")
 
-    def get_source(fact):
-        return "" if knowledge.is_interview(fact) else fact["document"]
-
     for fact in facts:
         for number in sorted(fact["contradicts"]):
             other = by_id[number]
             if number > fact["id"] and is_active(fact) and is_active(other):
                 findings.append({"kind": "contradiction", "text": fact["statement"], "other": other["statement"],
-                                 "source": get_source(fact), "other_source": get_source(other)})
+                                 "source": knowledge.get_source(fact), "other_source": knowledge.get_source(other)})
     for fact in sorted(facts, key=lambda f: f["valid_from"], reverse=True):
         if fact["replaces"] and is_active(fact):
             before = max((by_id[number] for number in fact["replaces"]), key=lambda f: f["valid_from"])
             findings.append({"kind": "changed", "text": fact["statement"], "other": before["statement"],
-                             "source": get_source(fact), "other_source": get_source(before)})
+                             "source": knowledge.get_source(fact), "other_source": knowledge.get_source(before)})
 
     # interview.py knows which questions are already answered
     gaps = interview.find_gaps(facts)

@@ -13,6 +13,7 @@ from pathlib import Path
 
 FILE = Path(__file__).parent / "app.db"
 DAYS_SIGNED_IN = 30
+GUESTS = {1: "Karin Vogel", 2: "Jonas Berg"}
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS users (
@@ -43,6 +44,7 @@ def connect():
     db = sqlite3.connect(FILE)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA secure_delete = ON")  # deleted conversations are really gone from the file
     try:
         with db:  # saves everything, or nothing if there is an error
             yield db

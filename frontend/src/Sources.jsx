@@ -9,7 +9,8 @@ const FIRST_QUOTES = 2; // the others are behind "show more"
 export function getSourceName(rule, language) {
   if (rule.interview) {
     const day = formatDay(rule.interview, language);
-    return language === "de" ? `Interview mit einem Experten, ${day}` : `Interview with an expert, ${day}`;
+    const expert = rule.expert || (language === "de" ? "einem Experten" : "an expert"); // a name only if they want it
+    return language === "de" ? `Interview mit ${expert}, ${day}` : `Interview with ${expert}, ${day}`;
   }
   return rule.location ? `${rule.document}, ${rule.location}` : rule.document;
 }

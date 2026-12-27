@@ -1,5 +1,6 @@
 // The frame of the website: who is signed in, and which page belongs to which address.
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Header from "./Header.jsx";
 import { loadMe, login as loginToPython, logout as logoutFromPython } from "./api.js";
@@ -64,7 +65,7 @@ export default function App() {
   async function logout() {
     if (mode === "live") await logoutFromPython().catch(() => refresh());
     sessionStorage.removeItem("guest");
-    setUser(null);
+    flushSync(() => setUser(null)); // first really signed out, then change the page
     navigate("/", { replace: true }); // the next person starts on the start page
   }
 

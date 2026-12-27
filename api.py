@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 import accounts
 import documents
+import talks
 from ask import answer_question
 from knowledge import is_interview
 from validity import get_status, load
@@ -23,6 +24,7 @@ from validity import get_status, load
 app = FastAPI(title="KnowledgeKeeper")
 accounts.prepare()
 documents.prepare()
+talks.prepare()
 
 
 class Question(BaseModel):
@@ -37,6 +39,18 @@ class Guest(BaseModel):
 
 class Area(BaseModel):
     area: str
+
+
+class Role(BaseModel):
+    role: str = Field(max_length=300)
+
+
+class Answer(BaseModel):
+    text: str = Field(min_length=1, max_length=talks.MAX_LENGTH)
+
+
+class Confirmation(BaseModel):
+    show_name: bool
 
 
 def problem(code, error, status):
@@ -74,8 +88,9 @@ def describe_rule(fact):
         "confirmed": fact["date_source"] == "interview",
         "corrected": fact["corrected_on"],
         "onlyFor": list(fact["conditions"].values()),
-        # The name of the expert stays here. Later the expert can decide to show it.
+        # The name of the expert stays here, except if the expert wants to be named
         "document": "" if interview else fact["document"],
+        "expert": fact["document"].removeprefix("Interview ") if interview and fact["show_name"] else "",
         "location": "" if interview else fact["location"],
         "interview": fact["location"] if interview else "",
         "quote": fact["quote"] if fact["quote_found"] else "",  # never show a quote that is not in the document
@@ -239,6 +254,66 @@ def change_document(document_id: int, data: Area, user: dict = Depends(get_user)
 def delete_document(document_id: int, user: dict = Depends(get_user)):
     documents.delete(user["id"], document_id)
     return {}
+
+
+# ---------- Private: the interview of one person ----------
+
+def do(action, user, *details):
+    """Runs one step of the interview and returns the new state."""
+    try:
+        action(user, *details)
+    except talks.TalkError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    except Exception as error:
+        raise problem("ai_failed", error, 502)
+    return talks.show(user)
+
+
+@app.get("/api/interview")
+def get_interview(user: dict = Depends(get_user)):
+    return talks.show(user)
+
+
+@app.post("/api/interview/start")
+def start_interview(data: Role, user: dict = Depends(get_user)):
+    return do(talks.start, user, data.role.strip())
+
+
+@app.post("/api/interview/answer")
+def answer_interview(data: Answer, user: dict = Depends(get_user)):
+    return do(talks.answer, user, data.text.strip())
+
+
+@app.post("/api/interview/retry")
+def retry_interview(user: dict = Depends(get_user)):
+    return do(talks.try_again, user)
+
+
+@app.post("/api/interview/confirm")
+def confirm_interview(data: Confirmation, user: dict = Depends(get_user)):
+    return do(talks.confirm, user, data.show_name)
+
+
+@app.post("/api/interview/skip")
+def skip_question(user: dict = Depends(get_user)):
+    return do(talks.skip, user)
+
+
+@app.post("/api/interview/skipped")
+def ask_skipped_again(user: dict = Depends(get_user)):
+    return do(talks.ask_skipped_again, user)
+
+
+@app.post("/api/interview/connect")
+def connect_rules(user: dict = Depends(get_user)):
+    """Compares new rules from interviews with the others, if it did not work before."""
+    documents.update_rules_later()
+    return talks.show(user)
+
+
+@app.delete("/api/interview/facts/{key}")
+def delete_fact(key: str, user: dict = Depends(get_user)):
+    return do(talks.delete_fact, user, key)
 
 
 if __name__ == "__main__":

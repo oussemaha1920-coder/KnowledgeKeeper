@@ -27,6 +27,7 @@ questions. Never add questions just to have more.
 - Most important first.
 - Combine gaps that belong together, but ask only about one subject per question.
 - Leave out gaps that the known facts already answer, and gaps that anyone could look up.
+- Leave out gaps that are only about correcting a document, if the right rule is already known.
 - Ask short, friendly and open questions in simple words. For a contradiction, name both
   versions and where they come from.
 - Speak directly to {expert}. For documents that {expert} wrote, say "your notes" or "your email".
@@ -84,6 +85,9 @@ CONVERSATION ABOUT ONE QUESTION
    - If everything important is clear, use an empty string.
 2. safety: true if your follow_up is about a danger for people or machines. Otherwise false.
 3. facts: write down everything the expert said that is useful, but nothing else.
+   Useful means: it helps a colleague to do the work, today or later. Leave out news that nobody
+   needs afterwards, e.g. "I told Tom about it" or "Tom will correct the document next week".
+   What people must do until then is useful, so write that down.
    - statement: one clear sentence with exactly one piece of information.
      Steps: say in each sentence what must be done before or after it.
      Conditions that must be true together stay in one sentence ("A and also B").
@@ -115,15 +119,15 @@ ANSWER_SCHEMA = make_object(
 )
 
 
-def find_gaps(facts):
+def find_gaps(facts, expert=""):
     """Collects everything that an expert should explain. Needs no AI."""
     gaps = []
     by_id = {f["id"]: f for f in facts}
     for fact in facts:
         for other in sorted(fact["contradicts"]):
             if other > fact["id"] and other in by_id:
-                gaps.append(f"Contradiction: {fact['document']} says: {fact['statement']} "
-                            f"But {by_id[other]['document']} says: {by_id[other]['statement']}")
+                gaps.append(f"Contradiction: {knowledge.get_source(fact)} says: {fact['statement']} "
+                            f"But {knowledge.get_source(by_id[other])} says: {by_id[other]['statement']}")
         if not fact["decided"]:
             gaps.append(f"Not decided yet: {fact['statement']}")
     db = knowledge.connect()
@@ -132,16 +136,18 @@ def find_gaps(facts):
     db.close()
     gaps += [f"An employee asked, and nobody could answer: {q}" for q in knowledge.load_asked_questions()]
 
-    # Leave out what was already discussed in an earlier interview
+    # Leave out what is already answered. If an expert did not know it, we ask the other experts.
     done = set()
     for file in knowledge.INTERVIEWS.glob("*.json"):
-        for answer in json.loads(file.read_text(encoding="utf-8"))["answers"]:
-            done.update(answer["gaps"])
+        interview = json.loads(file.read_text(encoding="utf-8"))
+        for answer in interview["answers"]:
+            if answer["facts"] or interview["expert"].lower() == expert.lower():
+                done.update(answer["gaps"])
     return [gap for gap in gaps if gap not in done]
 
 
 def list_facts(facts):
-    return "\n".join(f"{f['id']} | {f['document']} | {f['statement']}" for f in facts) or "none"
+    return "\n".join(f"{f['id']} | {knowledge.get_source(f)} | {f['statement']}" for f in facts) or "none"
 
 
 def ask_once(name, prompt, schema):
@@ -291,12 +297,13 @@ def main():
     facts = load()
     today = date.today().isoformat()
     facts = [f for f in facts if get_status(f, today) != "historical"]
-    gaps = find_gaps(facts)
+    gaps = find_gaps(facts)  # the name of the expert is not known yet
     print(f"{len(gaps)} gaps found in the documents. The AI also asks what is written nowhere.")
     print(f"This uses {SMART_MODEL}: a few cents to prepare, then about 1 cent per answer.")
     if input("Start the interview? (y/n) ").strip().lower() != "y":
         return
     expert = input("Name of the expert: ").strip() or "Expert"
+    gaps = find_gaps(facts, expert)
     role = input("What do you do here? One sentence is enough: ").strip()
 
     knowledge.INTERVIEWS.mkdir(exist_ok=True)

@@ -27,6 +27,13 @@ def is_interview(fact):
     """The source of an interview is stored as "Interview <name>, <day>"."""
     return fact["document"].startswith("Interview ") and bool(re.fullmatch(r"\d{4}-\d\d-\d\d", fact["location"]))
 
+
+def get_source(fact):
+    """The name of the source that everybody may see. An expert is only named if they want it."""
+    if is_interview(fact):
+        return fact["document"].replace("Interview ", "Interview with ", 1) if fact["show_name"] else "Interview"
+    return fact["document"]
+
 # One table for each kind of knowledge
 TABLES = """
 BEGIN;
@@ -43,7 +50,8 @@ CREATE TABLE facts (
     topic TEXT, aspect TEXT, statement TEXT, reason TEXT,
     valid_from TEXT, valid_until TEXT, date_source TEXT,
     conditions TEXT, decided INTEGER,
-    document TEXT, location TEXT, quote TEXT, quote_found INTEGER
+    document TEXT, location TEXT, quote TEXT, quote_found INTEGER,
+    show_name INTEGER  -- only for interviews: does the expert want to be named?
 );
 CREATE TABLE terms (term TEXT, explanation TEXT, document TEXT);
 CREATE TABLE relationships (source TEXT, relation TEXT, target TEXT, document TEXT);
@@ -70,14 +78,14 @@ def store(db, name, sections, result):
     db.executemany(
         """INSERT INTO facts (topic, aspect, statement, reason, valid_from, valid_until,
                               date_source, conditions, decided,
-                              document, location, quote, quote_found)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                              document, location, quote, quote_found, show_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         [(f["topic"], f["aspect"], f["statement"], f["reason"], f["valid_from"], f["valid_until"],
           f["date_source"],
           json.dumps({c["name"]: c["value"] for c in f["conditions"]
                       if not is_everyone(c["value"])}, ensure_ascii=False),
           f["decided"],
-          name, f["location"], f["quote"], f["quote_found"]) for f in result["facts"]])
+          name, f["location"], f["quote"], f["quote_found"], f.get("show_name", False)) for f in result["facts"]])
     db.executemany("INSERT INTO terms VALUES (?, ?, ?)",
                    [(t["term"], t["explanation"], name) for t in result["terms"]])
     db.executemany("INSERT INTO relationships VALUES (?, ?, ?, ?)",

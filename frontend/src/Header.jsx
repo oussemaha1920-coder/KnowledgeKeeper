@@ -1,5 +1,5 @@
 // The bar at the top: logo, menu (not on the start page) and the signed-in person.
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { LanguageButton, useLanguage } from "./language.jsx";
 
 // address, German name, English name
@@ -14,7 +14,6 @@ const PAGES = [
 export default function Header({ user, onLogout }) {
   const { t } = useLanguage();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
 
   return (
     <header className="header">
@@ -42,10 +41,7 @@ export default function Header({ user, onLogout }) {
         </span>
         <button
           className="link-button"
-          onClick={() => {
-            navigate("/");
-            onLogout();
-          }}
+          onClick={onLogout}
         >
           {t("Abmelden", "Sign out")}
         </button>

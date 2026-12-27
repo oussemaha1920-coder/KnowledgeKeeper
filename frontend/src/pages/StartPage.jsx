@@ -1,6 +1,7 @@
 // The start page: five closed tiles. Each one says in a short sentence what you can do there.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { loadInterview as loadLiveInterview } from "../api.js";
 import { useBackend } from "../backend.jsx";
 import { useLanguage } from "../language.jsx";
 import { countPassed, loadInterview } from "../memory.js";
@@ -33,11 +34,27 @@ function Tile({ to, world, title, text, info, children }) {
   );
 }
 
+// How many questions does the AI still have? null = we do not know it (yet)
+function useQuestionsLeft(user) {
+  const { mode } = useBackend();
+  const [left, setLeft] = useState(null);
+
+  useEffect(() => {
+    if (mode === "example") setLeft(user.interview.questions.length - loadInterview(user.id).number);
+    if (mode !== "live") return;
+    loadLiveInterview()
+      .then((interview) => setLeft(interview.phase === "start" ? null : interview.left))
+      .catch(() => setLeft(null));
+  }, [mode, user]);
+
+  return left;
+}
+
 export default function StartPage({ user }) {
   const { t } = useLanguage();
   const { mode, rules } = useBackend();
 
-  const questionsLeft = user.interview.questions.length - loadInterview(user.id).number;
+  const questionsLeft = useQuestionsLeft(user);
   const validRules = (mode === "live" ? rules : getAllRules()).filter((rule) => rule.status === "valid").length;
   const passed = countPassed(user, user.learning.level);
   const { documents } = useDocuments(user);
@@ -60,7 +77,9 @@ export default function StartPage({ user }) {
             "The AI asks, you tell. That way your knowledge stays in the company."
           )}
           info={
-            questionsLeft === 0
+            questionsLeft === null
+              ? t("Interview starten", "Start the interview")
+              : questionsLeft === 0
               ? t("Alles beantwortet", "Everything answered")
               : questionsLeft === 1
                 ? t("Noch 1 Frage", "1 question left")

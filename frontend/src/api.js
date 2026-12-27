@@ -110,3 +110,18 @@ export function changeArea(id, area) {
 export function deleteDocument(id) {
   return request(`/api/documents/${id}`, "DELETE");
 }
+
+// ---------- The interview. Every step returns the new state of the interview. ----------
+
+export function loadInterview() {
+  return request("/api/interview");
+}
+
+// step: "start", "answer", "retry", "confirm", "skip", "skipped" or "connect" (see api.py)
+export function doInterviewStep(step, details = {}) {
+  return request(`/api/interview/${step}`, "POST", details);
+}
+
+export function deleteFact(key) {
+  return request(`/api/interview/facts/${key}`, "DELETE");
+}
