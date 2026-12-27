@@ -1217,6 +1217,21 @@ button:active:not(:disabled), a.button:active {
   position: absolute;
 }
 
+/* Before the first question, the page only shows the search field */
+.knowledge .alone {
+  margin-top: 13vh;
+}
+
+.all-rules {
+  justify-self: center;
+}
+
+.quick {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
 /* The answer of the real AI */
 .mode {
   min-height: 1.5em; /* nothing jumps when the text appears */
@@ -1233,6 +1248,7 @@ button:active:not(:disabled), a.button:active {
 }
 
 .answer-live {
+  white-space: pre-line; /* a list of dates gets one line for each date */
   max-width: 32em;
   font-size: clamp(21px, 2vw, 25px);
   font-weight: 500;
@@ -1271,26 +1287,29 @@ button:active:not(:disabled), a.button:active {
   gap: 10px;
 }
 
+.sources h2 {
+  font-size: 17px;
+}
+
 .sources .source {
-  gap: 14px;
+  display: block;
+  padding: 14px 20px;
+  border-radius: 20px;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.sources summary {
+  cursor: pointer;
+}
+
+.quote {
+  margin-top: 12px;
+  font-weight: 400;
 }
 
 .quote .period {
   margin-top: 6px;
-}
-
-.more {
-  display: grid;
-}
-
-.more summary {
-  min-height: 32px;
-  cursor: pointer;
-}
-
-.more .quote {
-  margin-top: 12px;
 }
 
 .sources .period {
@@ -1311,6 +1330,14 @@ button:active:not(:disabled), a.button:active {
   .answer-live-area .time-bar span {
     display: none;
   }
+}
+
+.changes summary {
+  cursor: pointer;
+}
+
+.changes > div {
+  margin-top: 28px;
 }
 
 .versions {
@@ -1561,7 +1588,7 @@ button:active:not(:disabled), a.button:active {
   place-items: center;
   align-content: center;
   gap: 12px;
-  min-height: 250px;
+  min-height: 230px;
   padding: 26px;
   border: 2px dashed #7f9fd0;
   border-radius: 32px;
@@ -1641,6 +1668,61 @@ button:active:not(:disabled), a.button:active {
   color: var(--blue-text);
 }
 
+/* A closed card. A click on its title opens it. */
+.fold {
+  padding: 0;
+}
+
+.fold > summary {
+  padding: 20px 28px;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fold > :not(summary) {
+  margin-left: 28px;
+  margin-right: 28px;
+}
+
+.fold > :last-child:not(summary) {
+  margin-bottom: 24px;
+}
+
+.fold .rules {
+  margin: 0 14px 14px;
+}
+
+.findings.fold > .finding, .findings.fold > a {
+  margin: 0 14px;
+}
+
+.points {
+  margin-top: 0;
+  padding-left: 20px;
+}
+
+.points li + li {
+  margin-top: 8px;
+}
+
+.document-search {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+  margin: 12px 0;
+}
+
+.document-search h2 {
+  font-size: 24px;
+}
+
+.document-actions > .button {
+  background: none;
+  padding: 0;
+  color: var(--blue-text);
+}
+
 .finding {
   display: grid;
   gap: 2px;
@@ -1677,17 +1759,15 @@ button:active:not(:disabled), a.button:active {
   gap: 12px 20px;
 }
 
-.documents-top {
-  display: flex;
-  gap: 16px;
-}
-
 .what-happens {
-  flex: 1;
-  padding: 26px 28px;
+  padding: 0 4px;
 }
 
-.what-happens h2, .list-card h2 {
+.what-happens summary {
+  cursor: pointer;
+}
+
+.list-card h2 {
   font-size: 22px;
 }
 
@@ -1888,7 +1968,7 @@ button:active:not(:disabled), a.button:active {
     min-height: 420px;
   }
 
-  .interview, .learning-body, .documents-body, .documents-top {
+  .interview, .learning-body, .documents-body {
     flex-direction: column;
     align-items: stretch;
   }

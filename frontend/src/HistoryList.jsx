@@ -20,8 +20,11 @@ export default function HistoryList({ user, history, onRemove }) {
     <ul className="history">
       {history.map((entry) => (
         <li key={entry.id}>
-          <Link to="/wissen" state={{ question: entry.question, owner: user.id }} className="history-row">
-            <strong>{t(entry.question)}</strong>
+          <Link to="/wissen" state={{ question: entry.question, document: entry.document, owner: user.id }} className="history-row">
+            <strong>
+              {t(entry.question)}
+              {entry.document && ` (${t("nur in", "only in")} ${entry.document})`}
+            </strong>
             <span>{t(entry.info)}</span>
             <span className={`status status-${entry.status}`}>{t(LABELS[entry.status])}</span>
           </Link>

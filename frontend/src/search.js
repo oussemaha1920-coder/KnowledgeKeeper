@@ -43,3 +43,23 @@ export function findAnswer(question) {
   const label = { de: "Aus dem Interview", en: "From the interview" };
   return { rules: [{ from: best.date, text: best.text, source: best.source, label }] };
 }
+
+// Finds rules of the real database while the person is typing. This runs in the browser and is free.
+export function findRules(rules, typed, limit = 3) {
+  const words = (typed.toLowerCase().match(/[a-zäöüß0-9]{2,}/g) || []).filter((word) => !SMALL_WORDS.has(word));
+  if (words.length === 0) return [];
+
+  // How many of the typed words start a word of the rule? "dou" finds "dough"
+  function getScore(rule) {
+    const text = ` ${rule.topic} ${rule.text}`.toLowerCase();
+    return words.filter((word) => new RegExp(`[^a-zäöüß0-9]${word}`).test(text)).length;
+  }
+
+  return rules
+    .filter((rule) => ["valid", "future"].includes(rule.status))
+    .map((rule) => ({ rule, score: getScore(rule) }))
+    .filter(({ score }) => score >= Math.ceil(words.length / 2))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ rule }) => rule);
+}

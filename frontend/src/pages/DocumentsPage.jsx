@@ -62,8 +62,8 @@ function WhatHappens() {
   const { t } = useLanguage();
 
   return (
-    <section className="card what-happens">
-      <h2>{t("Was passiert mit einer Datei?", "What happens to a file?")}</h2>
+    <details className="what-happens">
+      <summary className="link">{t("Was passiert mit einer Datei?", "What happens to a file?")}</summary>
       <ol>
         <li>
           <strong>{t("Die KI liest sie", "The AI reads it")}</strong>
@@ -82,7 +82,7 @@ function WhatHappens() {
           <span>{t("Aus den Regeln entsteht das Training.", "The rules become the training.")}</span>
         </li>
       </ol>
-    </section>
+    </details>
   );
 }
 
@@ -163,8 +163,8 @@ function Findings({ live, findings }) {
   const Finding = live ? LiveFinding : ExampleFinding;
 
   return (
-    <section className="card findings documents-right">
-      <h2>{t("Das hat die KI gefunden", "What the AI found")}</h2>
+    <details className="card findings fold">
+      <summary>{t(`Das hat die KI gefunden (${findings.length})`, `What the AI found (${findings.length})`)}</summary>
       {(all ? findings : findings.slice(0, FIRST_FINDINGS)).map((finding, index) => (
         <Finding key={index} finding={finding} />
       ))}
@@ -173,7 +173,7 @@ function Findings({ live, findings }) {
           {t(`Mehr anzeigen (${findings.length - FIRST_FINDINGS})`, `Show more (${findings.length - FIRST_FINDINGS})`)}
         </button>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -218,10 +218,8 @@ export default function DocumentsPage({ user }) {
     <main className="documents">
       <h1>{t("Dokumente", "Documents")}</h1>
 
-      <div className="documents-top">
-        <UploadArea live={live} onFiles={handleFiles} />
-        <WhatHappens />
-      </div>
+      <UploadArea live={live} onFiles={handleFiles} />
+      <WhatHappens />
 
       <div role="status">
         {deleted && (
@@ -252,8 +250,8 @@ export default function DocumentsPage({ user }) {
         )}
       </div>
 
-      <div className="documents-body">
-        <section className="card list-card documents-left">
+      <div className="documents">
+        <section className="card list-card">
           <div className="toolbar">
             <label className="filter">
               <Search size={20} aria-hidden="true" />

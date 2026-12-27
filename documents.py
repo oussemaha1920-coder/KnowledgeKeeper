@@ -202,6 +202,12 @@ def add(user_id, name, area, content):
     read_later(name)
 
 
+def exists(name):
+    find_files()
+    with accounts.connect() as db:
+        return bool(db.execute("SELECT 1 FROM documents WHERE name = ?", (name,)).fetchone())
+
+
 def find(document_id):
     with accounts.connect() as db:
         row = db.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()

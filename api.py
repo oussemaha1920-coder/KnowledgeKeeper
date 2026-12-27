@@ -30,6 +30,7 @@ talks.prepare()
 class Question(BaseModel):
     """What the website sends. Too long questions are refused, because they would cost more."""
     question: str = Field(min_length=3, max_length=500)
+    document: str = Field("", max_length=300)  # search only in this document. Empty = everywhere
     only_saved: bool = False  # True: only look for a saved answer, never ask the AI
 
 
@@ -173,11 +174,13 @@ def ask(data: Question, user: dict = Depends(get_user)):
     question = data.question.strip()
     facts = load_all_facts()
     version = get_all_rules(facts)[1]
-    saved = accounts.find_answer(user["id"], question, version)
+    saved = accounts.find_answer(user["id"], question, data.document, version)
     if saved or data.only_saved:
         return saved
+    if data.document and not documents.exists(data.document):
+        raise HTTPException(status_code=404, detail="document_gone")
     try:
-        result = answer_question(question, all_facts=facts)
+        result = answer_question(question, all_facts=facts, document=data.document)
     except Exception as error:
         raise problem("ai_failed", error, 502)
 
@@ -192,7 +195,7 @@ def ask(data: Question, user: dict = Depends(get_user)):
         versions = [describe_rule(f) for f in find_versions(facts, fact["id"])]
         if len(versions) > 1 and versions not in result["changes"]:
             result["changes"].append(versions)
-    accounts.save_answer(user["id"], question, result, version)
+    accounts.save_answer(user["id"], question, data.document, result, version)
     return result
 
 

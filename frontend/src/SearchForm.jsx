@@ -5,16 +5,22 @@ import { useLanguage } from "./language.jsx";
 import { useBackend } from "./backend.jsx";
 import { getEntries } from "./rules.js";
 
-export default function SearchForm({ onAsk }) {
+// onType: tells the page what is in the field. placeholder: another text for the empty field.
+export default function SearchForm({ onAsk, onType, placeholder }) {
   const { t } = useLanguage();
   const { mode } = useBackend();
   const [text, setText] = useState("");
+
+  function change(newText) {
+    setText(newText);
+    onType?.(newText);
+  }
 
   function handleSubmit(event) {
     event.preventDefault(); // otherwise the browser would reload the page
     if (!text.trim()) return;
     onAsk(text.trim());
-    setText("");
+    change("");
   }
 
   return (
@@ -23,12 +29,12 @@ export default function SearchForm({ onAsk }) {
         <input
           id="question"
           aria-label={t("Ihre Frage", "Your question")}
-          placeholder={t("Frage stellen", "Ask a question")}
+          placeholder={placeholder || t("Frage stellen", "Ask a question")}
           autoComplete="off"
           minLength={3}
           maxLength={500}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => change(event.target.value)}
         />
         <button className="round-button" aria-label={t("Frage senden", "Send question")}>
           <ArrowUp size={22} aria-hidden="true" />

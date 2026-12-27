@@ -1,9 +1,7 @@
-// The sources of an answer: one box for each document, with all its quotes.
+// The sources of an answer: one line for each document. A click shows the quotes.
 import { formatDay, formatPeriod } from "./dates.js";
 import { useLanguage } from "./language.jsx";
 import { STATUS } from "./rules.js";
-
-const FIRST_QUOTES = 2; // the others are behind "show more"
 
 // "oven_instruction.pdf, Page 1". For an interview we show the day, but not who said it.
 export function getSourceName(rule, language) {
@@ -47,28 +45,19 @@ export default function Sources({ rules, others }) {
 
   return (
     <div className="sources">
+      <h2>{t("Quellen", "Sources")}</h2>
       {[...groups].map(([name, group]) => (
-        <div key={name} className="source">
-          <h2>{name}</h2>
-          {group.slice(0, FIRST_QUOTES).map((rule) => (
+        <details key={name} className="source">
+          <summary>{name}</summary>
+          {group.map((rule) => (
             <Quote key={rule.id} rule={rule} />
           ))}
-          {group.length > FIRST_QUOTES && (
-            <details className="more">
-              <summary className="link">
-                {t(`${group.length - FIRST_QUOTES} weitere`, `${group.length - FIRST_QUOTES} more`)}
-              </summary>
-              {group.slice(FIRST_QUOTES).map((rule) => (
-                <Quote key={rule.id} rule={rule} />
-              ))}
-            </details>
-          )}
-        </div>
+        </details>
       ))}
       {others.map((name) => (
-        <div key={name} className="source">
-          <h2>{name}</h2>
-        </div>
+        <p key={name} className="source">
+          {name}
+        </p>
       ))}
     </div>
   );

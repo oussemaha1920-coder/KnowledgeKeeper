@@ -55,6 +55,9 @@ def connect():
 def prepare():
     with connect() as db:
         db.executescript(TABLES)
+        # Databases from before step 3.5 do not have this column yet
+        if "document" not in [column["name"] for column in db.execute("PRAGMA table_info(questions)")]:
+            db.execute("ALTER TABLE questions ADD COLUMN document TEXT NOT NULL DEFAULT ''")
 
 
 def protect(token):
@@ -94,19 +97,21 @@ def sign_out(token):
 
 # ---------- The questions of one person ----------
 
-def save_answer(user_id, question, result, version):
+def save_answer(user_id, question, document, result, version):
+    """document: where the person searched. Empty = everywhere."""
     with connect() as db:
         # The same question again: the new answer replaces the old one and moves to the top
         db.execute("DELETE FROM questions WHERE user_id = ? AND question = ?", (user_id, question))
-        db.execute("INSERT INTO questions (user_id, question, result, version) VALUES (?, ?, ?, ?)",
-                   (user_id, question, json.dumps(result, ensure_ascii=False), version))
+        db.execute("INSERT INTO questions (user_id, question, document, result, version) VALUES (?, ?, ?, ?, ?)",
+                   (user_id, question, document, json.dumps(result, ensure_ascii=False), version))
 
 
-def find_answer(user_id, question, version):
+def find_answer(user_id, question, document, version):
     """An old answer only counts while the rules are still the same."""
     with connect() as db:
-        row = db.execute("SELECT result FROM questions WHERE user_id = ? AND question = ? AND version = ?",
-                         (user_id, question, version)).fetchone()
+        row = db.execute("""SELECT result FROM questions
+                            WHERE user_id = ? AND question = ? AND document = ? AND version = ?""",
+                         (user_id, question, document, version)).fetchone()
     return json.loads(row["result"]) if row else None
 
 
@@ -117,7 +122,8 @@ def list_questions(user_id):
     questions = []
     for row in rows:
         result = json.loads(row["result"])
-        questions.append({"id": row["id"], "question": row["question"], "info": result["answer"],
+        questions.append({"id": row["id"], "question": row["question"], "document": row["document"],
+                          "info": result["answer"],
                           "status": "answered" if result["found"] else "unknown"})
     return questions
 

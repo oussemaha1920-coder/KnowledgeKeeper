@@ -5,7 +5,7 @@ import { areas } from "../data.js";
 import { formatDay, formatPeriod } from "../dates.js";
 import { PROBLEMS } from "../documentTexts.js";
 import { useLanguage } from "../language.jsx";
-import LiveRule from "../LiveRule.jsx";
+import LiveDocument from "../LiveDocument.jsx";
 import { STATUS } from "../rules.js";
 import { modules } from "../training.js";
 import { useDocuments } from "../useDocuments.js";
@@ -40,32 +40,6 @@ function DeleteBox({ ruleCount, onDelete }) {
           {t("Behalten", "Keep it")}
         </button>
       </div>
-    </section>
-  );
-}
-
-// Points that the document leaves open. They become questions in the next interview.
-function OpenPoints({ questions }) {
-  const { t } = useLanguage();
-
-  return (
-    <section className="card findings">
-      <h2>{t("Unklare Punkte", "Unclear points")}</h2>
-      {questions.length === 0 && (
-        <div className="finding">
-          <span>{t("Die KI hat nichts Unklares gefunden.", "The AI found nothing unclear.")}</span>
-        </div>
-      )}
-      {questions.map((question) => (
-        <div key={question} className="finding">
-          <span>{question}</span>
-        </div>
-      ))}
-      {questions.length > 0 && (
-        <div className="finding">
-          <small>{t("Das wird im nächsten Interview gefragt.", "The next interview asks about this.")}</small>
-        </div>
-      )}
     </section>
   );
 }
@@ -185,55 +159,59 @@ export default function DocumentPage({ user }) {
 
       {problem && <p className="warning">{t(PROBLEMS[problem] || PROBLEMS.offline)}</p>}
 
-      <div className="documents-body">
-        <section className="card list-card documents-left">
-          <h2>{t("Regeln aus diesem Dokument", "Rules from this document")}</h2>
-          {live && document.state !== "ready" && <ReadBox state={document.state} onRead={() => run(() => readAgain(id))} />}
-          {live && document.state === "ready" && rules.length === 0 && (
-            <p className="empty">{t("Die KI hat keine Regeln gefunden.", "The AI found no rules.")}</p>
-          )}
-          {document.state === "draft" && (
-            <p className="empty">
-              {t(
-                "Die KI hat diese Datei noch nicht gelesen. Danach stehen hier alle Regeln, mit Datum.",
-                "The AI has not read this file yet. After that, you will see all its rules here, with their dates."
-              )}
-            </p>
-          )}
-          <ul className={live ? "rules live-rules" : "rules"}>
-            {live && rules.map((rule) => <LiveRule key={rule.id} rule={rule} showStatus />)}
-            {!live && rules.map((rule, index) => (
-              <li key={index}>
-                <Link to="/wissen" state={{ question: rule.entry.question }}>
-                  <span>{t(rule.entry.question)}</span>
-                  <strong>{t(rule.value)}</strong>
-                  <small>
-                    <span className={`status status-${rule.status}`}>{t(STATUS[rule.status])}</span>{" "}
-                    {rule.status !== "open" && formatPeriod(rule, language)}
-                  </small>
-                </Link>
-              </li>
-            ))}
-          </ul>
+      {live && document.state === "ready" && <LiveDocument user={user} document={document} />}
+      {live && document.state !== "ready" && (
+        <section className="card list-card">
+          <ReadBox state={document.state} onRead={() => run(() => readAgain(id))} />
         </section>
+      )}
 
-        <div className="documents-right">
-          {!live && <WhereUsed document={document} />}
-          {live && document.state === "ready" && <OpenPoints questions={document.questions} />}
-
-          {isBusy ? null : document.mine ? (
-            <DeleteBox ruleCount={rules.length} onDelete={handleDelete} />
-          ) : (
-            <p className="small">
-              {document.ownerName
-                ? t(`Nur ${document.ownerName} kann dieses Dokument löschen.`, `Only ${document.ownerName} can delete this document.`)
-                : t(
-                    "Diese Datei liegt direkt im Ordner „documents“. Dort können Sie sie löschen.",
-                    "This file was put directly into the folder “documents”. You can delete it there."
-                  )}
-            </p>
-          )}
+      {!live && (
+        <div className="documents-body">
+          <section className="card list-card documents-left">
+            <h2>{t("Regeln aus diesem Dokument", "Rules from this document")}</h2>
+            {document.state === "draft" && (
+              <p className="empty">
+                {t(
+                  "Die KI hat diese Datei noch nicht gelesen. Danach stehen hier alle Regeln, mit Datum.",
+                  "The AI has not read this file yet. After that, you will see all its rules here, with their dates."
+                )}
+              </p>
+            )}
+            <ul className="rules">
+              {rules.map((rule, index) => (
+                <li key={index}>
+                  <Link to="/wissen" state={{ question: rule.entry.question }}>
+                    <span>{t(rule.entry.question)}</span>
+                    <strong>{t(rule.value)}</strong>
+                    <small>
+                      <span className={`status status-${rule.status}`}>{t(STATUS[rule.status])}</span>{" "}
+                      {rule.status !== "open" && formatPeriod(rule, language)}
+                    </small>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <div className="documents-right">
+            <WhereUsed document={document} />
+          </div>
         </div>
+      )}
+
+      <div className="document-actions">
+        {isBusy ? null : document.mine ? (
+          <DeleteBox ruleCount={rules.length} onDelete={handleDelete} />
+        ) : (
+          <p className="small">
+            {document.ownerName
+              ? t(`Nur ${document.ownerName} kann dieses Dokument löschen.`, `Only ${document.ownerName} can delete this document.`)
+              : t(
+                  "Diese Datei liegt direkt im Ordner „documents“. Dort können Sie sie löschen.",
+                  "This file was put directly into the folder “documents”. You can delete it there."
+                )}
+          </p>
+        )}
       </div>
     </main>
   );

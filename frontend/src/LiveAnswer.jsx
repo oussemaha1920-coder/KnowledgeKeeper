@@ -100,9 +100,17 @@ function Result({ result }) {
           <Sources rules={result.rules} others={result.sources} />
         )}
       </div>
-      {result.changes.map((versions) => (
-        <Change key={versions[0].id} versions={versions} />
-      ))}
+      {result.changes.length === 1 && <Change versions={result.changes[0]} />}
+      {result.changes.length > 1 && (
+        <details className="changes">
+          <summary className="link">
+            {t(`${result.changes.length} Regeln haben sich geändert`, `${result.changes.length} rules have changed`)}
+          </summary>
+          {result.changes.map((versions) => (
+            <Change key={versions[0].id} versions={versions} />
+          ))}
+        </details>
+      )}
     </>
   );
 }
@@ -115,6 +123,10 @@ const PROBLEMS = {
   not_ready: {
     de: "Die Regeln werden gerade geändert. Das Terminal von api.py sagt, was fehlt.",
     en: "The rules are being changed right now. The terminal of api.py says what is missing.",
+  },
+  document_gone: {
+    de: "Dieses Dokument gibt es nicht mehr.",
+    en: "This document does not exist any more.",
   },
   offline: {
     de: "Keine Verbindung zu Python. Läuft api.py noch?",
@@ -131,7 +143,8 @@ function takeSend(sendId) {
 }
 
 // sendId: the number of this "send". It is empty if the person only opened an old question.
-export default function LiveAnswer({ question, sendId }) {
+// document: the person searched only in this document. onEverywhere: search in all documents instead.
+export default function LiveAnswer({ question, document = "", sendId, onEverywhere }) {
   const { t } = useLanguage();
   const [text] = useState(() => t(question)); // stays the same when the language changes
   const [result, setResult] = useState(null);
@@ -152,13 +165,13 @@ export default function LiveAnswer({ question, sendId }) {
   function askAi() {
     setProblem("");
     setStep("asking");
-    run(() => askQuestion(text));
+    run(() => askQuestion(text, document));
   }
 
   useEffect(() => {
     left.current = false;
-    if ((sendId && takeSend(sendId)) || isRunning(text)) askAi();
-    else run(() => findSavedAnswer(text));
+    if ((sendId && takeSend(sendId)) || isRunning(text, document)) askAi();
+    else run(() => findSavedAnswer(text, document));
     return () => {
       left.current = true;
     };
@@ -166,7 +179,10 @@ export default function LiveAnswer({ question, sendId }) {
 
   return (
     <section className="card answer-card" aria-busy={step !== "done"}>
-      <p className="lead">{text}</p>
+      <p className="lead">
+        {text}
+        {document && ` (${t("nur in", "only in")} ${document})`}
+      </p>
       <div className="answer-live-area" aria-live="polite">
         {step === "asking" && (
           <p className="answer-live thinking">
@@ -184,7 +200,12 @@ export default function LiveAnswer({ question, sendId }) {
         )}
         {step === "done" && result && <Result result={result} />}
       </div>
-      {step === "done" && !result && (
+      {step === "done" && document && result && !result.found && (
+        <button className="button" onClick={() => onEverywhere(text)}>
+          {t("In allen Dokumenten suchen (1 bis 2 Cent)", "Search in all documents (1 to 2 cents)")}
+        </button>
+      )}
+      {step === "done" && !result && problem !== "document_gone" && (
         <button className="button" onClick={askAi}>
           {t("KI fragen (1 bis 2 Cent)", "Ask the AI (1 to 2 cents)")}
         </button>

@@ -10,7 +10,8 @@ import LiveAnswer from "../LiveAnswer.jsx";
 import LiveRules from "../LiveRules.jsx";
 import { addToHistory, loadDocuments } from "../memory.js";
 import { getAllRules, getStatus, STATUS } from "../rules.js";
-import { findAnswer, getRule } from "../search.js";
+import LiveRule from "../LiveRule.jsx";
+import { findAnswer, findRules, getRule } from "../search.js";
 import SearchForm from "../SearchForm.jsx";
 import TimeBar from "../TimeBar.jsx";
 
@@ -100,7 +101,7 @@ function NoAnswer({ question }) {
 
 const ALL = "all";
 
-// Before the first question: every rule, and if it is valid today, historical, later or not decided
+// Only if somebody wants it: every rule, and if it is valid today, historical, later or not decided
 function RuleList() {
   const { language, t } = useLanguage();
   const [status, setStatus] = useState("valid");
@@ -152,6 +153,25 @@ function RuleList() {
   );
 }
 
+// The page is empty until somebody types. Then the best rules appear at once, without AI.
+function QuickResults({ typed }) {
+  const { t } = useLanguage();
+  const { rules } = useBackend();
+  const found = findRules(rules, typed);
+
+  if (found.length === 0) return null;
+  return (
+    <section className="card list-card quick">
+      <ul className="rules live-rules">
+        {found.map((rule) => (
+          <LiveRule key={rule.id} rule={rule} />
+        ))}
+      </ul>
+      <p className="small">{t("Mit Enter antwortet die KI.", "Press Enter and the AI answers.")}</p>
+    </section>
+  );
+}
+
 function getDayToShow(rule) {
   if (rule.status === "historical") return rule.until;
   if (rule.status === "future") return rule.from;
@@ -165,6 +185,8 @@ export default function KnowledgePage({ user }) {
   // After signing out, the "back" button must not show the question of somebody else
   const question = state?.owner && state.owner !== user.id ? undefined : state?.question;
   const { mode, problem, refresh } = useBackend();
+  const [typed, setTyped] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const entry = question ? findAnswer(question) : null;
 
   // Look if there are new rules since the last visit. This is free.
@@ -193,14 +215,14 @@ export default function KnowledgePage({ user }) {
 
   return (
     <main className="knowledge">
-      <div className="knowledge-search">
+      <div className={question ? "knowledge-search" : "knowledge-search alone"}>
         <h1>{t("Was möchten Sie wissen?", "What would you like to know?")}</h1>
-        <SearchForm onAsk={ask} />
+        <SearchForm onAsk={ask} onType={setTyped} />
         <p className="small mode">
           {mode === "live" &&
             t(
-              "Die KI antwortet aus Ihren Dokumenten. Eine neue Frage kostet 1 bis 2 Cent.",
-              "The AI answers from your documents. A new question costs 1 to 2 cents."
+              "Die KI antwortet aus Dokumenten und Interviews. Eine neue Frage kostet 1 bis 2 Cent.",
+              "The AI answers from documents and interviews. A new question costs 1 to 2 cents."
             )}
           {mode === "example" &&
             (problem === "not_ready"
@@ -213,13 +235,25 @@ export default function KnowledgePage({ user }) {
       </div>
 
       {/* The key gives every new question a fresh card, so the slider starts at today */}
-      {mode === "live" && !question && <LiveRules />}
+      {mode === "live" && typed && <QuickResults typed={typed} />}
+      {mode === "live" && !question && !typed && showAll && <LiveRules />}
       {mode === "live" && question && (
-        <LiveAnswer key={key} question={question} sendId={state.send ? key : ""} />
+        <LiveAnswer
+          key={key}
+          question={question}
+          document={state.document}
+          sendId={state.send ? key : ""}
+          onEverywhere={ask}
+        />
       )}
-      {mode === "example" && !question && <RuleList />}
+      {mode === "example" && !question && showAll && <RuleList />}
       {mode === "example" && entry && <Answer key={key} question={question} entry={entry} startDay={state.day} />}
       {mode === "example" && question && !entry && <NoAnswer question={question} />}
+      {!question && !typed && mode !== "loading" && (
+        <button className="link-button all-rules" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+          {showAll ? t("Regeln ausblenden", "Hide the rules") : t("Alle Regeln ansehen", "See all rules")}
+        </button>
+      )}
     </main>
   );
 }

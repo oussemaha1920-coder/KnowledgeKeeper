@@ -67,23 +67,24 @@ export function deleteAllQuestions() {
 }
 
 // Free: returns the saved answer, or null
-export function findSavedAnswer(question) {
-  return request("/api/ask", "POST", { question, only_saved: true });
+// document: search only in this document. "" = everywhere
+export function findSavedAnswer(question, document) {
+  return request("/api/ask", "POST", { question, document, only_saved: true });
 }
 
 const running = new Map(); // questions that wait for their answer right now
 
-export function isRunning(question) {
-  return running.has(`${accountId} ${question}`);
+export function isRunning(question, document) {
+  return running.has(`${accountId} ${document} ${question}`);
 }
 
 // Costs about 1 to 2 cents. Python saves the answer, so opening it again is free.
-export function askQuestion(question) {
-  const key = `${accountId} ${question}`;
+export function askQuestion(question, document) {
+  const key = `${accountId} ${document} ${question}`;
   if (!running.has(key)) {
     running.set(
       key,
-      request("/api/ask", "POST", { question }).finally(() => running.delete(key))
+      request("/api/ask", "POST", { question, document }).finally(() => running.delete(key))
     );
   }
   return running.get(key);
