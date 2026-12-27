@@ -1,5 +1,5 @@
 // Remembers what each person did, until the browser tab is closed.
-// In step 3 the database app.db does this job.
+// If Python runs, the questions are in the private database app.db instead (see useHistory.js).
 
 import { documents, users } from "./data.js";
 import { PASS_SCORE } from "./training.js";
@@ -36,11 +36,6 @@ export function addToHistory(user, entry) {
   const key = (question) => JSON.stringify(question);
   const others = loadHistory(user).filter((old) => key(old.question) !== key(entry.question));
   save(`history-${user.id}`, [{ ...entry, id: crypto.randomUUID() }, ...others]);
-}
-
-export function findInHistory(user, question) {
-  const text = JSON.stringify(question);
-  return loadHistory(user).find((entry) => JSON.stringify(entry.question) === text);
 }
 
 export function removeFromHistory(user, id) {

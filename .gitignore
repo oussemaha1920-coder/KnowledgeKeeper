@@ -7,4 +7,5 @@ knowledge.db
 trainings/
 progress/
 asked_questions.json
+app.db
 __pycache__/

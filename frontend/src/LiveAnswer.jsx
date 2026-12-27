@@ -1,11 +1,10 @@
 // The answer of the real AI to one question, with its sources and how the rules changed over time.
-import { useEffect, useState } from "react";
-import { askQuestion, getSavedAnswer } from "./api.js";
-import { useBackend } from "./backend.jsx";
+import { useEffect, useRef, useState } from "react";
+import { askQuestion, findSavedAnswer, isRunning } from "./api.js";
 import { formatDay, formatMonth, formatPeriod, today } from "./dates.js";
 import { useLanguage } from "./language.jsx";
-import { STATUS } from "./rules.js";
 import { getRule } from "./search.js";
+import Sources from "./Sources.jsx";
 import TimeBar from "./TimeBar.jsx";
 
 const WARNINGS = {
@@ -26,21 +25,6 @@ const WARNINGS = {
     en: "This number is not in the sources, please check:",
   },
 };
-
-function Source({ rule }) {
-  const { language, t } = useLanguage();
-
-  return (
-    <div className="source">
-      <h2>{rule.document}</h2>
-      <p>{rule.quote ? t(`„${rule.quote}“`, `“${rule.quote}”`) : rule.text}</p>
-      <p className="period">
-        <span className={`status status-${rule.status}`}>{t(STATUS[rule.status])}</span> {formatPeriod(rule, language)}
-        {rule.location && `, ${rule.location}`}
-      </p>
-    </div>
-  );
-}
 
 // One rule that changed. With exact dates we show the time bar, otherwise a simple list.
 function Change({ versions }) {
@@ -93,9 +77,6 @@ function Change({ versions }) {
 
 function Result({ result }) {
   const { t } = useLanguage();
-  // Texts that the AI used without a checked rule: we only know where they are
-  const known = result.rules.map((rule) => `${rule.document}, ${rule.location}`);
-  const otherSources = result.sources.filter((source) => !known.includes(source));
 
   return (
     <>
@@ -115,17 +96,8 @@ function Result({ result }) {
             </p>
           )}
         </div>
-        {(result.rules.length > 0 || otherSources.length > 0) && (
-          <div className="sources">
-            {result.rules.map((rule) => (
-              <Source key={rule.id} rule={rule} />
-            ))}
-            {otherSources.map((source) => (
-              <div key={source} className="source">
-                <h2>{source}</h2>
-              </div>
-            ))}
-          </div>
+        {(result.rules.length > 0 || result.sources.length > 0) && (
+          <Sources rules={result.rules} others={result.sources} />
         )}
       </div>
       {result.changes.map((versions) => (
@@ -135,55 +107,74 @@ function Result({ result }) {
   );
 }
 
-// send: true if the person just pressed "send". Only then we ask the AI, because that costs money.
-export default function LiveAnswer({ user, question, send }) {
+const PROBLEMS = {
+  ai_failed: {
+    de: "Die KI antwortet gerade nicht. Der Grund steht im Terminal von api.py.",
+    en: "The AI does not answer right now. The reason is in the terminal of api.py.",
+  },
+  not_ready: {
+    de: "Die Regeln werden gerade geändert. Das Terminal von api.py sagt, was fehlt.",
+    en: "The rules are being changed right now. The terminal of api.py says what is missing.",
+  },
+  offline: {
+    de: "Keine Verbindung zu Python. Läuft api.py noch?",
+    en: "No connection to Python. Is api.py still running?",
+  },
+};
+
+// Every press on "send" may ask the AI only once. After a reload we only look for the saved answer.
+function takeSend(sendId) {
+  const name = `sent-${sendId}`;
+  const isNew = !sessionStorage.getItem(name);
+  sessionStorage.setItem(name, "yes");
+  return isNew;
+}
+
+// sendId: the number of this "send". It is empty if the person only opened an old question.
+export default function LiveAnswer({ question, sendId }) {
   const { t } = useLanguage();
-  const { version } = useBackend();
-  const [result, setResult] = useState(() => getSavedAnswer(user, question, version));
-  const [asking, setAsking] = useState(send && !result);
+  const [text] = useState(() => t(question)); // stays the same when the language changes
+  const [result, setResult] = useState(null);
+  const [step, setStep] = useState("looking"); // "looking", then maybe "asking", then "done"
   const [problem, setProblem] = useState("");
-  const text = t(question);
+  const left = useRef(false); // the person may open another page before the answer arrives
 
-  useEffect(() => {
-    if (!asking) return;
-    let left = false; // the person may open another page before the answer arrives
-    askQuestion(user, question, text, version)
-      .then((answer) => !left && setResult(answer))
-      .catch((error) => !left && setProblem(error.message))
-      .finally(() => !left && setAsking(false));
-    return () => {
-      left = true;
-    };
-  }, [asking]);
-
-  function askAgain() {
-    setProblem("");
-    setAsking(true);
+  async function run(action) {
+    try {
+      const answer = await action();
+      if (!left.current) setResult(answer);
+    } catch (error) {
+      if (!left.current) setProblem(error.message);
+    }
+    if (!left.current) setStep("done");
   }
 
+  function askAi() {
+    setProblem("");
+    setStep("asking");
+    run(() => askQuestion(text));
+  }
+
+  useEffect(() => {
+    left.current = false;
+    if ((sendId && takeSend(sendId)) || isRunning(text)) askAi();
+    else run(() => findSavedAnswer(text));
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
   return (
-    <section className="card answer-card" aria-busy={asking}>
+    <section className="card answer-card" aria-busy={step !== "done"}>
       <p className="lead">{text}</p>
       <div className="answer-live-area" aria-live="polite">
-        {asking && (
+        {step === "asking" && (
           <p className="answer-live thinking">
             {t("Die KI liest die Regeln und Dokumente …", "The AI is reading the rules and documents …")}
           </p>
         )}
-        {!asking && problem && (
-          <p className="answer-live">
-            {problem === "ai_failed"
-              ? t(
-                  "Die KI antwortet gerade nicht. Der Grund steht im Terminal von api.py.",
-                  "The AI does not answer right now. The reason is in the terminal of api.py."
-                )
-              : t(
-                  "Keine Verbindung zu Python. Läuft api.py noch?",
-                  "No connection to Python. Is api.py still running?"
-                )}
-          </p>
-        )}
-        {!asking && !problem && !result && (
+        {step === "done" && problem && <p className="answer-live">{t(PROBLEMS[problem] || PROBLEMS.offline)}</p>}
+        {step === "done" && !problem && !result && (
           <p className="answer-live">
             {t(
               "Zu dieser Frage ist keine aktuelle Antwort gespeichert.",
@@ -191,10 +182,10 @@ export default function LiveAnswer({ user, question, send }) {
             )}
           </p>
         )}
-        {!asking && result && <Result result={result} />}
+        {step === "done" && result && <Result result={result} />}
       </div>
-      {!asking && !result && (
-        <button className="button" onClick={askAgain}>
+      {step === "done" && !result && (
+        <button className="button" onClick={askAi}>
           {t("KI fragen (1 bis 2 Cent)", "Ask the AI (1 to 2 cents)")}
         </button>
       )}

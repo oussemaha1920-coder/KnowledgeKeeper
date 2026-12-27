@@ -11,7 +11,7 @@ const LABELS = {
   unknown: { de: "Noch keine Antwort", en: "No answer yet" },
 };
 
-export default function HistoryList({ history, onRemove }) {
+export default function HistoryList({ user, history, onRemove }) {
   const { t } = useLanguage();
 
   if (history.length === 0) return <p>{t("Noch keine Fragen.", "No questions yet.")}</p>;
@@ -20,7 +20,7 @@ export default function HistoryList({ history, onRemove }) {
     <ul className="history">
       {history.map((entry) => (
         <li key={entry.id}>
-          <Link to="/wissen" state={{ question: entry.question }} className="history-row">
+          <Link to="/wissen" state={{ question: entry.question, owner: user.id }} className="history-row">
             <strong>{t(entry.question)}</strong>
             <span>{t(entry.info)}</span>
             <span className={`status status-${entry.status}`}>{t(LABELS[entry.status])}</span>

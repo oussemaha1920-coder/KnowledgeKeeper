@@ -1,19 +1,26 @@
 // The connection to Python (api.py). Only this file talks to it.
 // vite.config.js sends every address that starts with /api to Python.
 
-import { addToHistory, findInHistory } from "./memory.js";
+let accountId = 0; // the number of the signed-in person
 
-async function request(address, options) {
+async function request(address, method = "GET", body) {
   let response;
   let data;
   try {
-    response = await fetch(address, options);
+    response = await fetch(address, {
+      method,
+      // Python knows from the secret cookie who we are. X-User only checks that both sides agree.
+      headers: { "Content-Type": "application/json", "X-User": accountId },
+      body: body && JSON.stringify(body),
+    });
     data = await response.json();
   } catch {
     throw new Error("offline"); // api.py is not running
   }
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "offline");
-  return data;
+  if (response.ok) return data;
+  // Signed out, or signed in as somebody else in another tab: load the website again
+  if (data.detail === "signed_out") window.location.reload();
+  throw new Error(typeof data.detail === "string" ? data.detail : "offline");
 }
 
 // Free: only reads the database
@@ -21,36 +28,59 @@ export function loadRules() {
   return request("/api/rules");
 }
 
-const running = new Map(); // questions that wait for their answer right now
+// ---------- Who is signed in? ----------
 
-// Costs about 1 to 2 cents. The answer is saved in "Meine Übersicht",
-// so opening the same question again is free.
-export function askQuestion(user, question, text, version) {
-  const key = `${user.id} ${text}`;
-  if (!running.has(key)) {
-    const answer = request("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: text }),
-    })
-      .then((result) => {
-        addToHistory(user, {
-          question,
-          info: result.answer,
-          status: result.found ? "answered" : "unknown",
-          result,
-          version,
-        });
-        return result;
-      })
-      .finally(() => running.delete(key));
-    running.set(key, answer);
-  }
-  return running.get(key);
+// Returns { id, guest } or null
+export async function loadMe() {
+  const me = await request("/api/me");
+  accountId = me?.id || 0;
+  return me;
 }
 
-// An old answer only counts while the rules are still the same
-export function getSavedAnswer(user, question, version) {
-  const entry = findInHistory(user, question);
-  return entry?.version === version ? entry.result : undefined;
+export async function login(guest) {
+  const me = await request("/api/login", "POST", { guest });
+  accountId = me.id;
+  return me;
+}
+
+export function logout() {
+  accountId = 0;
+  return request("/api/logout", "POST");
+}
+
+// ---------- The questions of this person ----------
+
+export function loadQuestions() {
+  return request("/api/questions");
+}
+
+export function deleteQuestion(id) {
+  return request(`/api/questions/${id}`, "DELETE");
+}
+
+export function deleteAllQuestions() {
+  return request("/api/questions", "DELETE");
+}
+
+// Free: returns the saved answer, or null
+export function findSavedAnswer(question) {
+  return request("/api/ask", "POST", { question, only_saved: true });
+}
+
+const running = new Map(); // questions that wait for their answer right now
+
+export function isRunning(question) {
+  return running.has(`${accountId} ${question}`);
+}
+
+// Costs about 1 to 2 cents. Python saves the answer, so opening it again is free.
+export function askQuestion(question) {
+  const key = `${accountId} ${question}`;
+  if (!running.has(key)) {
+    running.set(
+      key,
+      request("/api/ask", "POST", { question }).finally(() => running.delete(key))
+    );
+  }
+  return running.get(key);
 }

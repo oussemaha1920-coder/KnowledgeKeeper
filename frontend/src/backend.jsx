@@ -8,13 +8,13 @@ import { loadRules } from "./api.js";
 const BackendContext = createContext(null);
 
 export function BackendProvider({ children }) {
-  const [backend, setBackend] = useState({ mode: "loading", rules: [], version: "", problem: "" });
+  const [backend, setBackend] = useState({ mode: "loading", rules: [], problem: "" });
 
   const refresh = useCallback(async () => {
     try {
       setBackend({ mode: "live", problem: "", ...(await loadRules()) });
     } catch (error) {
-      setBackend({ mode: "example", rules: [], version: "", problem: error.message });
+      setBackend({ mode: "example", rules: [], problem: error.message });
     }
   }, []);
 

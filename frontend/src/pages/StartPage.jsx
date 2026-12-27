@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useBackend } from "../backend.jsx";
 import { useLanguage } from "../language.jsx";
-import { countPassed, loadDocuments, loadHistory, loadInterview } from "../memory.js";
+import { countPassed, loadDocuments, loadInterview } from "../memory.js";
 import { openWorld } from "../openWorld.js";
 import { getAllRules } from "../rules.js";
 import {
@@ -14,6 +14,7 @@ import {
   OverviewPicture,
 } from "../TilePictures.jsx";
 import { modules } from "../training.js";
+import { useHistory } from "../useHistory.js";
 
 let alreadySeen = false; // the tiles only fly in the first time, not after every click on "Start"
 
@@ -39,7 +40,7 @@ export default function StartPage({ user }) {
   const validRules = (mode === "live" ? rules : getAllRules()).filter((rule) => rule.status === "valid").length;
   const passed = countPassed(user, user.learning.level);
   const documentCount = loadDocuments().length;
-  const historyCount = loadHistory(user).length;
+  const { history } = useHistory(user);
 
   useEffect(() => {
     alreadySeen = true;
@@ -116,7 +117,10 @@ export default function StartPage({ user }) {
             "Find the questions you asked before. Only you can see them."
           )}
           info={
-            historyCount === 1 ? t("1 Frage", "1 question") : t(`${historyCount} Fragen`, `${historyCount} questions`)
+            history &&
+            (history.length === 1
+              ? t("1 Frage", "1 question")
+              : t(`${history.length} Fragen`, `${history.length} questions`))
           }
         >
           <OverviewPicture />

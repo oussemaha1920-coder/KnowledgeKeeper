@@ -1,7 +1,9 @@
 // The frame of the website: who is signed in, and which page belongs to which address.
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Header from "./Header.jsx";
+import { loadMe, login as loginToPython, logout as logoutFromPython } from "./api.js";
+import { useBackend } from "./backend.jsx";
 import { users } from "./data.js";
 import { useLanguage } from "./language.jsx";
 import DocumentPage from "./pages/DocumentPage.jsx";
@@ -15,25 +17,58 @@ import StartPage from "./pages/StartPage.jsx";
 
 export default function App() {
   const { t } = useLanguage();
-  // The browser remembers the guest until the tab is closed. Google login replaces this in step 3.
-  const [user, setUser] = useState(() => users.find((u) => u.id === Number(sessionStorage.getItem("guest"))));
+  const { mode, refresh } = useBackend();
+  const [user, setUser] = useState(null);
+  const [ready, setReady] = useState(false); // do we know who is signed in?
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+
+  // Python remembers for 30 days who is signed in.
+  // Without Python (example data) the browser remembers it until the tab is closed.
+  useEffect(() => {
+    async function findUser() {
+      const local = Number(sessionStorage.getItem("guest"));
+      let guest = local;
+      if (mode === "live") {
+        const me = await loadMe();
+        guest = me?.guest;
+        // Python was started after the login: sign in there too
+        if (!me && local) guest = (await loginToPython(local)).guest;
+        sessionStorage.removeItem("guest");
+      }
+      setUser((old) => users.find((item) => item.id === guest) || (mode === "live" ? null : old));
+    }
+
+    if (mode === "loading") return;
+    findUser()
+      .catch(() => refresh())
+      .finally(() => setReady(true));
+  }, [mode, refresh]);
 
   // A new page starts at the top
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  function login(newUser) {
-    sessionStorage.setItem("guest", newUser.id);
+  async function login(newUser) {
+    try {
+      if (mode !== "live") throw new Error("offline");
+      await loginToPython(newUser.id);
+    } catch {
+      sessionStorage.setItem("guest", newUser.id);
+      if (mode === "live") refresh(); // Python stopped: change to the example data
+    }
     setUser(newUser);
   }
 
-  function logout() {
+  async function logout() {
+    if (mode === "live") await logoutFromPython().catch(() => refresh());
     sessionStorage.removeItem("guest");
-    setUser(undefined);
+    setUser(null);
+    navigate("/", { replace: true }); // the next person starts on the start page
   }
 
+  if (!ready) return null;
   if (!user) return <LoginPage onLogin={login} />;
 
   return (

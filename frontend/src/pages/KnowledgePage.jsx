@@ -162,8 +162,9 @@ export default function KnowledgePage({ user }) {
   const { t } = useLanguage();
   const { state, key } = useLocation(); // the question travels with the page change
   const navigate = useNavigate();
-  const question = state?.question;
-  const { mode, version, problem, refresh } = useBackend();
+  // After signing out, the "back" button must not show the question of somebody else
+  const question = state?.owner && state.owner !== user.id ? undefined : state?.question;
+  const { mode, problem, refresh } = useBackend();
   const entry = question ? findAnswer(question) : null;
 
   // Look if there are new rules since the last visit. This is free.
@@ -171,7 +172,7 @@ export default function KnowledgePage({ user }) {
     refresh();
   }, [refresh]);
 
-  // Every example question goes into "Meine Übersicht". For real answers, api.js does this.
+  // Every example question goes into "Meine Übersicht". Real questions are saved by Python.
   useEffect(() => {
     if (!question || mode !== "example") return;
     const answer = findAnswer(question);
@@ -187,7 +188,7 @@ export default function KnowledgePage({ user }) {
   }, [question, user, mode]);
 
   function ask(text) {
-    navigate("/wissen", { state: { question: text, send: true } });
+    navigate("/wissen", { state: { question: text, send: true, owner: user.id } });
   }
 
   return (
@@ -214,7 +215,7 @@ export default function KnowledgePage({ user }) {
       {/* The key gives every new question a fresh card, so the slider starts at today */}
       {mode === "live" && !question && <LiveRules />}
       {mode === "live" && question && (
-        <LiveAnswer key={key + version} user={user} question={question} send={Boolean(state.send)} />
+        <LiveAnswer key={key} question={question} sendId={state.send ? key : ""} />
       )}
       {mode === "example" && !question && <RuleList />}
       {mode === "example" && entry && <Answer key={key} question={question} entry={entry} startDay={state.day} />}

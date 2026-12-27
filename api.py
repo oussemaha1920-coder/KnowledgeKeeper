@@ -4,23 +4,32 @@
 
 import hashlib
 import json
+import re
+import secrets
 import sqlite3
 from datetime import date
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+import accounts
 from ask import answer_question
 from linker import load_facts, load_links
 from validity import get_status, load
 
 app = FastAPI(title="KnowledgeKeeper")
+accounts.prepare()
 
 
 class Question(BaseModel):
     """What the website sends. Too long questions are refused, because they would cost more."""
     question: str = Field(min_length=3, max_length=500)
+    only_saved: bool = False  # True: only look for a saved answer, never ask the AI
+
+
+class Guest(BaseModel):
+    guest: int = Field(ge=1, le=2)
 
 
 def problem(code, error, status):
@@ -37,8 +46,14 @@ def load_all_facts():
         raise problem("not_ready", error, 503)
 
 
+def is_interview(fact):
+    """The source of an interview is stored as "Interview <name>, <day>"."""
+    return fact["document"].startswith("Interview ") and re.fullmatch(r"\d{4}-\d\d-\d\d", fact["location"])
+
+
 def describe_rule(fact):
     """Turns one fact into the form that the website needs."""
+    interview = is_interview(fact)
     status = get_status(fact, date.today().isoformat())
     if not fact["decided"]:
         status = "open"
@@ -57,8 +72,10 @@ def describe_rule(fact):
         "confirmed": fact["date_source"] == "interview",
         "corrected": fact["corrected_on"],
         "onlyFor": list(fact["conditions"].values()),
-        "document": fact["document"],
-        "location": fact["location"],
+        # The name of the expert stays here. Later the expert can decide to show it.
+        "document": "" if interview else fact["document"],
+        "location": "" if interview else fact["location"],
+        "interview": fact["location"] if interview else "",
         "quote": fact["quote"] if fact["quote_found"] else "",  # never show a quote that is not in the document
     }
 
@@ -76,32 +93,108 @@ def find_versions(facts, number):
     return sorted((f for f in facts if f["id"] in found), key=lambda f: f["valid_from"])
 
 
+def get_all_rules():
+    """Returns all rules and their version. The version changes when a rule changes,
+    so we know when a saved answer may be old."""
+    rules = [describe_rule(f) for f in load_all_facts() if not f["only_confirms"]]
+    return rules, hashlib.sha256(json.dumps(rules).encode()).hexdigest()[:12]
+
+
+# ---------- Who is signed in? ----------
+
+def get_user(session: str = Cookie(""), x_user: int = Header(0)):
+    """Finds the signed-in person. FastAPI runs this before every function that needs a user.
+
+    The secret cookie decides who it is. x_user is only a check: if another tab signed in as
+    somebody else, the numbers are different and the website must load again."""
+    user = accounts.find_user(session)
+    if not user or user["id"] != x_user:
+        raise HTTPException(status_code=401, detail="signed_out")
+    return user
+
+
+def set_cookie(request, response, name, value, days):
+    # httponly: JavaScript cannot read the cookie. samesite: other websites cannot use it.
+    response.set_cookie(name, value, max_age=days * 24 * 60 * 60, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https")
+
+
+@app.get("/api/me")
+def get_me(session: str = Cookie("")):
+    """Tells the website who is signed in. null means nobody."""
+    return accounts.find_user(session)
+
+
+@app.post("/api/login")
+def login(data: Guest, request: Request, response: Response, visitor: str = Cookie("")):
+    visitor = visitor or secrets.token_urlsafe(32)  # the first visit of this browser
+    token = accounts.sign_in(visitor, data.guest)
+    set_cookie(request, response, "visitor", visitor, 365)
+    set_cookie(request, response, "session", token, accounts.DAYS_SIGNED_IN)
+    return accounts.find_user(token)
+
+
+@app.post("/api/logout")
+def logout(response: Response, session: str = Cookie("")):
+    accounts.sign_out(session)
+    response.delete_cookie("session")
+    return {}
+
+
+# ---------- Shared: the rules ----------
+
 @app.get("/api/rules")
 def get_rules():
     """All rules for the page "Knowledge". This never uses the AI, so it is free."""
-    rules = [describe_rule(f) for f in load_all_facts() if not f["only_confirms"]]
-    # The version changes when a rule changes. Then the website knows that saved answers may be old.
-    version = hashlib.sha256(json.dumps(rules).encode()).hexdigest()[:12]
-    return {"version": version, "rules": rules}
+    return {"rules": get_all_rules()[0]}
 
+
+# ---------- Private: the questions of one person ----------
 
 @app.post("/api/ask")
-def ask(data: Question):
-    """Answers one question with the AI: about 1 to 2 cents."""
+def ask(data: Question, user: dict = Depends(get_user)):
+    """Answers one question. A saved answer is free, a new one costs about 1 to 2 cents."""
+    question = data.question.strip()
     facts = load_all_facts()
+    version = get_all_rules()[1]
+    saved = accounts.find_answer(user["id"], question, version)
+    if saved or data.only_saved:
+        return saved
     try:
-        result = answer_question(data.question.strip())
+        result = answer_question(question)
     except Exception as error:
         raise problem("ai_failed", error, 502)
 
-    used = result.pop("facts")
-    result["rules"] = [describe_rule(f) for f in facts if f["id"] in used]
+    numbers = result.pop("facts")
+    used = [f for f in facts if f["id"] in numbers]
+    # Documents that the AI used without a checked rule: we only know where the text is
+    known = {f"{f['document']}, {f['location']}" for f in used}
+    result["sources"] = [source for source in result["sources"] if source not in known]
+    result["rules"] = [describe_rule(f) for f in used]
     result["changes"] = []  # one list for every rule that has more than one version
-    for number in used:
-        versions = [describe_rule(f) for f in find_versions(facts, number)]
+    for fact in used:
+        versions = [describe_rule(f) for f in find_versions(facts, fact["id"])]
         if len(versions) > 1 and versions not in result["changes"]:
             result["changes"].append(versions)
+    accounts.save_answer(user["id"], question, result, version)
     return result
+
+
+@app.get("/api/questions")
+def get_questions(user: dict = Depends(get_user)):
+    return accounts.list_questions(user["id"])
+
+
+@app.delete("/api/questions/{question_id}")
+def delete_question(question_id: int, user: dict = Depends(get_user)):
+    accounts.delete_question(user["id"], question_id)
+    return {}
+
+
+@app.delete("/api/questions")
+def delete_all_questions(user: dict = Depends(get_user)):
+    accounts.delete_all_questions(user["id"])
+    return {}
 
 
 if __name__ == "__main__":

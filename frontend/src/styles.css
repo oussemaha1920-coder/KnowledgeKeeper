@@ -1200,7 +1200,25 @@ button:active:not(:disabled), a.button:active {
 }
 
 .sources .source {
+  gap: 14px;
   overflow-wrap: anywhere;
+}
+
+.quote .period {
+  margin-top: 6px;
+}
+
+.more {
+  display: grid;
+}
+
+.more summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.more .quote {
+  margin-top: 12px;
 }
 
 .sources .period {

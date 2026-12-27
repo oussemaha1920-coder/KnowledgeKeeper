@@ -4,6 +4,7 @@ import { useBackend } from "./backend.jsx";
 import { formatPeriod } from "./dates.js";
 import { useLanguage } from "./language.jsx";
 import { STATUS } from "./rules.js";
+import { getSourceName } from "./Sources.jsx";
 
 const ALL = "";
 
@@ -58,8 +59,7 @@ export default function LiveRules() {
                 )}
                 {rule.quote && <p>{t(`„${rule.quote}“`, `“${rule.quote}”`)}</p>}
                 <p>
-                  {t("Quelle:", "Source:")} {rule.document}
-                  {rule.location && `, ${rule.location}`}
+                  {t("Quelle:", "Source:")} {getSourceName(rule, language)}
                 </p>
               </div>
             </details>
