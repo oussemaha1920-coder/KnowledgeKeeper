@@ -18,17 +18,17 @@ KnowledgeKeeper does more than collect it. It turns it into something that colle
 
 ### 1. It interviews the expert
 
-In the example, the coach wrote: *"If we lead by one goal in the last ten minutes, we do it like always."* Nobody else knows what "like always" means, so the AI asks. It then shows what it understood. **Nothing is saved until the expert says yes.**
+In the example, a bank's expert for home loans retires soon. Her notes say: *"Self-employed customers have no payslips. With them we do it like always."* Nobody else knows what "like always" means, so the AI asks her. It then shows what it understood. **Nothing is saved until the expert says yes.**
 
-![The expert confirms what the AI understood](docs/confirm.png)
+<img src="docs/confirm.png" alt="The expert confirms what the AI understood" width="420">
 
 Experts can also start a topic themselves, for things that no document mentions.
 
 ### 2. It knows what is valid today
 
-Rules change, and old documents stay around. KnowledgeKeeper connects old and new versions, answers with the one that is valid today, names the source and warns about contradictions.
+Rules change, and old documents stay around. KnowledgeKeeper connects old and new versions, answers with the one that is valid today, names the source and warns about contradictions. Here, customers of the bank needed 20 percent of their own money until 2022, and need 15 percent today.
 
-![Answer with source, warning and time bar](docs/answer.png)
+![Answer with its source and a time bar](docs/answer.png)
 
 ### 3. It turns the knowledge into training
 
@@ -83,7 +83,7 @@ Copy `.env.example`, name the copy `.env` and add your key. Then double-click `K
 
 On Mac or Linux, use `.venv/bin/python` instead, and start with `.venv/bin/python start.py`.
 
-The folder `example_documents` has four files of an invented football club. Upload them and ask: *How long can the goalkeeper hold the ball?*
+The folder `example_documents` has four files of an invented bank. Upload them and ask: *How much own money does a customer need for a home loan?*
 
 ## Limits
 
@@ -99,4 +99,4 @@ The topic is inspired by a hackathon challenge about knowledge transfer. This is
 
 This is a personal project by Mohamed Oussema Hammami, student of Computer Engineering (Technische Informatik) at TU Berlin. I built it with Claude as my coding assistant. I decided what the tool should do and how it should feel, and I tested every step with invented documents. Several parts changed because of that, for example the simple search, private document lists and experts who tell their own topic.
 
-All people, clubs and companies in the examples are invented.
+The bank, its rules and all people in the examples are invented.
